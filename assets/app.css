@@ -1395,27 +1395,16 @@ details.animando { overflow: hidden; }
 .escolher-pdv-item:active { opacity: .68; }
 .escolher-pdv-item:disabled { cursor: default; opacity: .5; }
 .escolher-pdv li a { padding: .9rem .85rem; font-size: 1.02rem; }
-.pg-escolhido .linha-topo { align-items: center; }
-.pg-escolhido .botao { width: auto; padding: .4rem .9rem; font-size: .9rem; }
-.pg-escolhido .ajuda { margin: .3rem 0 0; }
-
-/* Folha "qual PDV vai abastecer?" que o botao Repor abre por cima da tela. */
-.folha-pdv {
-    width: min(100% - 32px, 480px); max-height: 85vh; margin: auto auto 16px;
-    padding: 0; border: 0; border-radius: 22px;
-    background: var(--fundo); color: var(--texto);
-    box-shadow: 0 10px 40px rgba(0, 0, 0, .25);
-}
-.folha-pdv::backdrop { background: rgba(0, 0, 0, .4); }
-.folha-pdv[open] { animation: folha-sobe .28s cubic-bezier(.32, .72, 0, 1); }
-@keyframes folha-sobe { from { transform: translateY(40px); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .folha-pdv[open] { animation: none; } }
-.folha-pdv-miolo { padding: 1.1rem 1rem 1rem; }
-.folha-pdv h2 { margin: 0 0 .8rem; }
-.folha-pdv .lista { margin: 0 0 .6rem; }
-.folha-pdv .desligado { opacity: .5; }
-.folha-pdv form { margin: 0; }
-.folha-pdv h2:focus { outline: none; }
+/* Repor: em quais mercadinhos, a ultima pergunta da ficha. Cada opcao
+   e um .pg-escolha com o que aquele mercadinho tem hoje embaixo do nome. */
+.pg-onde { margin-top: .8rem; padding-top: .7rem; border-top: 1px solid var(--borda); }
+.pg-onde-cabeca { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.pg-onde-cabeca h3 { margin: 0; font-size: .95rem; }
+.pg-onde-cabeca .botao { width: auto; padding: .35rem .8rem; font-size: .85rem; }
+.pg-onde-txt { display: flex; flex-direction: column; min-width: 0; }
+.pg-onde-txt small { color: var(--suave); font-size: .78rem; }
+.pg-escolha:has(input:disabled) { opacity: .55; cursor: default; }
+.pg-exato { margin-top: .5rem; }
 
 /* Configuracoes > TouchPay */
 .tp-promessas { margin: 0; padding-left: 1.1rem; }

@@ -789,7 +789,7 @@ function pg_validade_etapa(array $u, array $pdv, int $planograma_id, array $ante
  * minutos; e se alguem mexeu no preco nesse meio tempo, sobrescrever calado
  * seria desfazer o trabalho de outra pessoa sem ninguem ficar sabendo.
  *
- * @param array $dados preco, necessaria, critico, estoque, produto_id, visto
+ * @param array $dados preco, necessaria, critico, estoque (exato) ou entrada (soma), produto_id, visto
  * @return array{ok:bool, conflito?:bool, mudancas:array, entrada:?array}
  */
 function planograma_salvar(array $u, int $pdv_id, array $dados): array
@@ -814,6 +814,16 @@ function planograma_salvar(array $u, int $pdv_id, array $dados): array
         'critico'    => pg_numero($dados['critico'] ?? null),
         'estoque'    => pg_numero($dados['estoque'] ?? null),
     ];
+    // Entrada soma ao estoque que o TouchPay tem AGORA, relido aqui, e nao ao
+    // que a tela viu: entre o bipe e o salvar a maquina vende, e somar ao
+    // numero velho apagaria essas vendas. Estoque exato, quando vem, ganha.
+    $entrada = pg_numero($dados['entrada'] ?? null);
+    if ($entrada !== null && $entrada < 0) {
+        throw new TouchPayErro('A entrada precisa ser zero ou mais.');
+    }
+    if ($querido['estoque'] !== null || $entrada === 0.0) {
+        $entrada = null;
+    }
 
     $atual = pg_casar(tp_planograma_buscar($planograma_id, $ean !== '' ? $ean : (string) $produto_id), $produto_id, $ean);
 
@@ -842,6 +852,9 @@ function planograma_salvar(array $u, int $pdv_id, array $dados): array
             return ['ok' => true, 'mudancas' => [['campo' => 'incluir', 'de' => 0, 'para' => 0]], 'entrada' => null];
         }
         $antes = pg_entrada_normalizar($atual);
+        if ($entrada !== null) {
+            $querido['estoque'] = (float) $antes['estoque'] + $entrada;
+        }
         // Preco, necessaria e critico ja entraram no POST; sobra o estoque.
         $mudancas = pg_mudancas($antes, ['estoque' => $querido['estoque']]);
         $r = pg_aplicar($u, $pdv, $planograma_id, $pos_id, $antes, $querido, $mudancas, true);
@@ -852,6 +865,9 @@ function planograma_salvar(array $u, int $pdv_id, array $dados): array
 
     // ---- alterar: ja esta la ----
     $antes    = pg_entrada_normalizar($atual);
+    if ($entrada !== null) {
+        $querido['estoque'] = (float) $antes['estoque'] + $entrada;
+    }
     $mudancas = pg_mudancas($antes, $querido);
 
     // Mexer so na validade e um caso comum: bipa, ve que o preco e o estoque
@@ -866,6 +882,11 @@ function planograma_salvar(array $u, int $pdv_id, array $dados): array
     // pessoa esta mudando — preco alheio nao atrapalha quem so repoe estoque.
     $visto = is_array($dados['visto'] ?? null) ? $dados['visto'] : [];
     foreach ($mudancas as $m) {
+        // Estoque por entrada ja soma ao numero de agora: venda no meio do
+        // caminho nao e conflito, e barrar aqui pararia quase todo repor.
+        if ($m['campo'] === 'estoque' && $entrada !== null) {
+            continue;
+        }
         $antesVisto = pg_numero($visto[$m['campo']] ?? null);
         if ($antesVisto !== null && abs($antesVisto - $m['de']) > 0.0009) {
             return [

@@ -168,5 +168,71 @@ checar('vazio dos dois lados continua igual',
 checar('zero nao se confunde com vazio',
     P.mesmosCampos({ estoque: 0 }, { estoque: null }), false);
 
+// ------------------------------------------ varios mercadinhos de uma vez
+// A ficha e uma so e o mercadinho e a ultima pergunta. Campo em branco nao
+// mexe em nenhum deles; a entrada soma ao estoque de cada um.
+const ita = { pdv: { id: 3, nome: 'Italia' }, onde: 'planograma', codigo: '789',
+    entrada: { produto_id: 10, ean: '789', descricao: 'Coca', preco: 9, estoque: 4,
+               necessaria: 12, critico: 3, validade: '2027-01-10' } };
+const mir = { pdv: { id: 5, nome: 'Mirante' }, onde: 'planograma', codigo: '789',
+    entrada: { produto_id: 10, ean: '789', descricao: 'Coca', preco: 9.5, estoque: 0,
+               necessaria: 12, critico: 3, validade: null } };
+const san = { pdv: { id: 6, nome: 'Santinon' }, onde: 'cadastro', codigo: '789',
+    produto: { produto_id: 10, ean: '789', descricao: 'Coca', preco: null } };
+const vazia = { preco: null, entrada: null, estoque: null, exato: false,
+                necessaria: null, critico: null, validade: null, validadeAcao: 'auto' };
+const com = (x) => Object.assign({}, vazia, x);
+
+checar('referencia: o maior preco de quem ja vende', JSON.stringify(P.precoReferencia([ita, mir, san])),
+    JSON.stringify({ preco: 9.5, pdv: 'Mirante' }));
+checar('referencia: ninguem vende', P.precoReferencia([san]), null);
+checar('comum: precos diferentes', P.valorComum([ita, mir, san], 'preco'), 'varia');
+checar('comum: necessaria igual', P.valorComum([ita, mir, san], 'necessaria'), 12);
+checar('comum: so no cadastro', P.valorComum([san], 'preco'), null);
+
+const ref = P.precoReferencia([ita, mir, san]);
+// O bug que a ficha em branco evita: o preco de um mercadinho indo para o outro.
+let pl = P.planoPdv(mir, com({ entrada: 6 }), ref);
+checar('so entrada: preco do Mirante fica', pl.corpo.preco, null);
+checar('so entrada: vai como entrada, nao como estoque', pl.corpo.entrada, 6);
+checar('so entrada: estoque exato nao vai', pl.corpo.estoque, null);
+checar('so entrada: resumo soma ao estoque daqui', pl.linhas[0], 'Estoque 0 → 6 (+6)');
+pl = P.planoPdv(ita, com({ entrada: 6 }), ref);
+checar('mesma entrada na Italia soma ao estoque de la', pl.linhas[0], 'Estoque 4 → 10 (+6)');
+checar('visto e o da Italia', pl.corpo.visto.preco, 9);
+checar('ficha em branco: nada muda', P.planoPdv(ita, vazia, ref).nada, true);
+
+pl = P.planoPdv(san, com({ entrada: 2 }), ref);
+checar('fora do planograma entra com o preco de referencia', pl.corpo.preco, 9.5);
+checar('e diz de onde veio o preco', pl.precoDe, 'Mirante');
+checar('produto novo nao manda visto', pl.corpo.visto, null);
+checar('produto novo nunca e "nada"', pl.nada, false);
+pl = P.planoPdv(san, com({ entrada: 2, preco: 11 }), ref);
+checar('preco digitado ganha da referencia', pl.corpo.preco, 11);
+checar('e nao cita referencia', pl.precoDe, null);
+checar('sem referencia e sem preco: recusa',
+    typeof P.planoPdv(san, com({ entrada: 2 }), null).erro, 'string');
+
+pl = P.planoPdv(ita, com({ exato: true, estoque: 7 }), ref);
+checar('exato define', pl.corpo.estoque, 7);
+checar('exato nao manda entrada', pl.corpo.entrada, null);
+checar('exato no resumo sem o (+)', pl.linhas[0], 'Estoque 4 → 7');
+
+// Validade: onde a do estoque vence antes, fica a do estoque (a menos que
+// a pessoa mande gravar em todos).
+pl = P.planoPdv(ita, com({ validade: '2027-03-01' }), ref);
+checar('validade mais longa que a da Italia: mantem', pl.corpo.validade_acao, 'manter');
+checar('e manter sozinho nao e mudanca', pl.nada, true);
+pl = P.planoPdv(ita, com({ validade: '2027-03-01', validadeAcao: 'gravar' }), ref);
+checar('gravar em todos passa por cima', pl.corpo.validade_acao, 'gravar');
+pl = P.planoPdv(mir, com({ validade: '2027-03-01' }), ref);
+checar('sem validade no Mirante: grava', pl.corpo.validade_acao, 'gravar');
+checar('e o resumo conta', pl.linhas[0], 'Validade — → 01/03/2027');
+
+checar('PDV com erro de leitura vira erro no plano',
+    P.planoPdv({ pdv: { id: 9, nome: 'X' }, erro: 'caiu' }, vazia, ref).erro, 'caiu');
+checar('nao cadastrado vira erro',
+    typeof P.planoPdv({ pdv: { id: 9, nome: 'X' }, onde: 'nenhum' }, vazia, ref).erro, 'string');
+
 console.log(`\n${ok} passaram, ${falhou} falharam`);
 process.exit(falhou > 0 ? 1 : 0);

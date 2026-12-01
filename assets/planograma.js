@@ -229,9 +229,142 @@
         return ROTULOS[m.campo] + ' ' + valorTexto(m.campo, m.de) + ' → ' + valorTexto(m.campo, m.para);
     }
 
+
+    // ---------------------------------------------------------------
+    // Varios mercadinhos de uma vez
+    // ---------------------------------------------------------------
+    //
+    // O mercadinho e a ULTIMA pergunta da ficha: bipa, mexe e so entao marca
+    // onde vai — um, alguns ou todos. Por isso a ficha nao pode vir
+    // preenchida com os numeros de um deles: o preco da Italia mandado para o
+    // Mirante igualaria, calado, um preco que ninguem pediu para mudar. Campo
+    // em branco e "nao mexe", e cada mercadinho fica com o que tem.
+
+    /**
+     * O maior preco entre os mercadinhos que ja vendem o produto. Funcao pura.
+     *
+     * E o preco com que ele entra onde ainda nao esta no planograma, quando
+     * a pessoa nao digitou outro — a mesma regra da tela Sem planograma:
+     * igualar sem perder margem.
+     *
+     * @return {?{preco:number, pdv:string}}
+     */
+    function precoReferencia(leituras) {
+        let ref = null;
+        (leituras || []).forEach((l) => {
+            const p = l && l.onde === 'planograma' && l.entrada ? Number(l.entrada.preco) : 0;
+            if (p > 0 && (ref === null || p > ref.preco)) {
+                ref = { preco: p, pdv: l.pdv ? l.pdv.nome : '' };
+            }
+        });
+        return ref;
+    }
+
+    /**
+     * O valor do campo quando todo mercadinho que tem o produto concorda.
+     * Funcao pura. Nenhum tem: null. Cada um com o seu: 'varia'.
+     */
+    function valorComum(leituras, campo) {
+        const vals = (leituras || [])
+            .filter((l) => l && l.onde === 'planograma' && l.entrada)
+            .map((l) => Number(l.entrada[campo]) || 0);
+        if (!vals.length) return null;
+        return vals.every((v) => Math.abs(v - vals[0]) <= FOLGA) ? vals[0] : 'varia';
+    }
+
+    /**
+     * O que vai acontecer num mercadinho. Funcao pura.
+     *
+     * `f` e a ficha lida: preco, entrada, estoque (so no modo exato), exato,
+     * necessaria, critico, validade (AAAA-MM-DD) e validadeAcao ('auto' ou
+     * 'gravar'). Vazio (null) e "nao mexe" em todos.
+     *
+     * A entrada soma ao estoque de cada um. O numero do resumo e o que a
+     * tela viu; quem soma de verdade e o servidor, no estoque relido na hora
+     * de gravar — a maquina vende entre o bipe e o Confirmar.
+     *
+     * @return {{pdv:object, erro?:string, novo?:boolean, nada?:boolean,
+     *           linhas?:string[], precoDe?:?string, corpo?:object}}
+     */
+    function planoPdv(l, f, ref) {
+        const pdv = l.pdv;
+        if (l.erro) return { pdv: pdv, erro: l.erro };
+        if (l.onde !== 'planograma' && l.onde !== 'cadastro') {
+            return { pdv: pdv, erro: 'Não está cadastrado no TouchPay.' };
+        }
+        const novo  = l.onde === 'cadastro';
+        const ficha = novo ? l.produto : l.entrada;
+        const atual = novo
+            ? { preco: null, estoque: 0, necessaria: 0, critico: 0, validade: null }
+            : l.entrada;
+
+        let preco = f.preco;
+        let precoDe = null;
+        if (preco === null && novo && ref) {
+            preco = ref.preco;
+            precoDe = ref.pdv;
+        }
+        if (novo && !(preco > 0)) {
+            return { pdv: pdv, erro: 'Ainda não está no planograma daqui: digite o preço.' };
+        }
+
+        const entrada = !f.exato && f.entrada > 0 ? f.entrada : null;
+        const estoque = f.exato
+            ? f.estoque
+            : (entrada !== null ? (Number(atual.estoque) || 0) + entrada : null);
+        const lista = mudancas(atual, {
+            preco: preco, estoque: estoque, necessaria: f.necessaria, critico: f.critico,
+        });
+
+        const valAtual = atual.validade || null;
+        let val = { acao: 'nada', data: null };
+        if (f.validade) {
+            const dec = validadeDecidir(valAtual, f.validade);
+            val = { acao: f.validadeAcao === 'gravar' ? 'gravar' : dec.acao, data: f.validade };
+        }
+        const trocaValidade = val.acao === 'gravar' && val.data !== valAtual;
+
+        const linhas = lista.map((m) => (m.campo === 'estoque' && entrada !== null
+            ? frase(m) + ' (+' + qtdTexto(entrada) + ')'
+            : frase(m)));
+        if (trocaValidade) linhas.push(fraseValidade(valAtual, val.data));
+        if (val.acao === 'manter') linhas.push('Validade fica ' + dataBr(valAtual) + ', que vence antes');
+
+        return {
+            pdv: pdv,
+            novo: novo,
+            nada: !novo && !lista.length && !trocaValidade,
+            linhas: linhas,
+            precoDe: precoDe,
+            corpo: {
+                pdv:        pdv.id,
+                produto_id: ficha.produto_id,
+                codigo:     ficha.ean || ficha.codigo || l.codigo,
+                descricao:  ficha.descricao,
+                preco:      preco,
+                // Um ou outro: o exato define, a entrada soma no servidor.
+                estoque:    f.exato ? f.estoque : null,
+                entrada:    entrada,
+                necessaria: f.necessaria,
+                critico:    f.critico,
+                validade:      val.data,
+                validade_acao: val.acao,
+                // O que ESTA tela viu, deste mercadinho. O servidor compara
+                // com o de agora e para, em vez de desfazer o trabalho de
+                // alguem que mexeu no meio tempo.
+                visto: novo ? null : {
+                    preco: atual.preco, estoque: atual.estoque,
+                    necessaria: atual.necessaria, critico: atual.critico,
+                    validade: valAtual,
+                },
+            },
+        };
+    }
+
     const api = { numero, moeda, qtdTexto, valorTexto, precoSugerido, mudancas, frase,
                   dataIso, dataBr, validadePlausivel, validadeDecidir, fraseValidade,
-                  mesmosCampos, CAMPOS, ROTULOS, FOLGA };
+                  mesmosCampos, precoReferencia, valorComum, planoPdv,
+                  CAMPOS, ROTULOS, FOLGA };
 
     // ---------------------------------------------------------------
     // A tela
@@ -242,14 +375,11 @@
         const tela = doc.getElementById('planograma');
         if (!tela) return;
 
-        const selPdv   = doc.getElementById('pg-pdv');
-        const alvoPlano = doc.getElementById('pg-plano');
         const campo    = doc.getElementById('pg-codigo');
         const form     = doc.getElementById('pg-form');
         const alvo     = doc.getElementById('pg-resultado');
         const dicaCam  = doc.getElementById('dica');
 
-        const LEMBRAR_PDV = 'mercadinho:planograma-pdv';
         // A taxa e a mesma o dia inteiro: quem repoe trabalha com uma margem
         // so. O custo muda a cada produto e por isso nao se guarda; a taxa,
         // se nao voltasse sozinha, seria digitada trinta vezes seguidas.
@@ -260,86 +390,17 @@
         let pdvs = [];
         try {
             pdvs = JSON.parse(tela.dataset.pdvs || '[]') || [];
-        } catch (e) { /* atributo torto: a tela ainda funciona pelo select */ }
+        } catch (e) { /* atributo torto: sem PDV a ficha avisa */ }
+        // So os que tem planograma: nos outros nao ha onde repor.
+        const repoe = pdvs.filter((p) => p.plano > 0);
 
-        // O PDV nao vem mais pre-escolhido: abrir no da ultima vez fazia
-        // esquecer de trocar e mexer no preco da loja errada. A tela pergunta
-        // primeiro; o da ultima vez so ganha uma marca na lista.
-        const escolher  = doc.getElementById('pg-escolher');
-        const trabalho  = doc.getElementById('pg-trabalho');
-        const nomePdv   = doc.getElementById('pg-pdv-nome');
-        const btnTrocar = doc.getElementById('pg-trocar');
-
-        try {
-            const guardado = global.localStorage.getItem(LEMBRAR_PDV);
-            const marca = guardado && escolher.querySelector('[data-pdv="' + Number(guardado) + '"]:not([disabled]) .linha-baixo');
-            if (marca) marca.hidden = false;
-        } catch (e) { /* modo privado */ }
-
-        function pdvAtual() {
-            return Number(selPdv.value) || 0;
-        }
-
-        function mostrarPlano() {
-            const p = pdvs.filter((x) => x.id === pdvAtual())[0];
-            nomePdv.textContent = p ? p.nome : '';
-            alvoPlano.textContent = p && p.plano
-                ? 'Planograma ' + p.plano
-                : 'Sem planograma ativo — não dá para repor neste ponto de venda.';
-        }
-
-        // Codigo que chegou num link sem PDV: procura assim que o PDV for escolhido.
-        let procurarAoEscolher = null;
-
-        function escolherPdv(id) {
-            if (!selPdv.querySelector('option[value="' + Number(id) + '"]:not([disabled])')) return false;
-            selPdv.value = String(Number(id));
-            try { global.localStorage.setItem(LEMBRAR_PDV, String(pdvAtual())); } catch (e) { /* modo privado */ }
-            mostrarPlano();
-            Array.prototype.forEach.call(escolher.querySelectorAll('[data-pdv]'), (x) => {
-                const m = x.querySelector('.linha-baixo');
-                if (m) m.hidden = Number(x.getAttribute('data-pdv')) !== pdvAtual();
-            });
-            alvo.innerHTML = '';
-            escolher.hidden = true;
-            trabalho.hidden = false;
-            tela.dataset.pdvEscolhido = '1';
-            // Recarregar a pagina fica no mesmo PDV; so o botao Repor pergunta de novo.
-            if (global.history && global.history.replaceState) {
-                global.history.replaceState(null, '', global.location.pathname + '?pdv=' + pdvAtual());
-            }
-            tela.dispatchEvent(new CustomEvent('planograma:pdv', { detail: pdvAtual() }));
-            if (procurarAoEscolher) {
-                const codigo = procurarAoEscolher;
-                procurarAoEscolher = null;
-                procurar(codigo);
-            }
-            return true;
-        }
-
-        Array.prototype.forEach.call(escolher.querySelectorAll('[data-pdv]'), (b) => {
-            b.addEventListener('click', () => {
-                escolherPdv(b.getAttribute('data-pdv'));
-                global.scrollTo(0, 0);
-            });
-        });
-
-        btnTrocar.addEventListener('click', () => {
-            selPdv.value = '0';
-            alvo.innerHTML = '';
-            campo.value = '';
-            delete tela.dataset.pdvEscolhido;
-            if (global.history && global.history.replaceState) {
-                global.history.replaceState(null, '', global.location.pathname);
-            }
-            trabalho.hidden = true;
-            escolher.hidden = false;
-            tela.dispatchEvent(new CustomEvent('planograma:trocar'));
-        });
-
-        // Um PDV so com planograma: nao ha o que perguntar.
-        const possiveis = escolher.querySelectorAll('[data-pdv]:not([disabled])');
-        if (possiveis.length === 1) escolherPdv(possiveis[0].getAttribute('data-pdv'));
+        // Os mercadinhos marcados valem para os bipes seguintes DESTA tela:
+        // quem repoe o Mirante bipa trinta produtos seguidos para ele. Abrir a
+        // tela de novo comeca sem nenhum — trazer o da ultima vez era o que
+        // fazia repor no container errado sem perceber.
+        const marcados = new Set();
+        // Um mercadinho so: nao ha o que perguntar.
+        if (repoe.length === 1) marcados.add(repoe[0].id);
 
         function esc(t) {
             const d = doc.createElement('div');
@@ -357,24 +418,43 @@
         // Custo e taxa que chegaram no link, esperando a ficha abrir.
         let preencher = null;
 
+        /**
+         * Um mercadinho por vez, e nao os tres juntos: as chamadas dividem a
+         * sessao e o token do TouchPay, e em paralelo uma esperaria a outra
+         * do mesmo jeito — so que disputando a renovacao do token.
+         */
         async function procurar(codigo) {
             if (procurando) return;
-            const pdv = pdvAtual();
-            if (!pdv) { aviso('erro', 'Escolha o ponto de venda primeiro.'); return; }
+            if (!repoe.length) {
+                aviso('erro', 'Nenhum mercadinho com planograma ativo no TouchPay.');
+                return;
+            }
 
             procurando = true;
-            alvo.innerHTML = '<p class="ajuda">Procurando ' + esc(codigo) + '...</p>';
+            const leituras = [];
+            let compras = null;
             try {
-                const r = await fetch('/api/planograma/buscar?pdv=' + pdv
-                    + '&codigo=' + encodeURIComponent(codigo));
-                const d = await Resposta.ler(r);
-                if (!r.ok || d.erro) {
-                    aviso('erro', esc(d.erro || 'Não consegui falar com o TouchPay.'));
-                    return;
+                for (let i = 0; i < repoe.length; i++) {
+                    const p = repoe[i];
+                    alvo.innerHTML = '<p class="ajuda">Procurando ' + esc(codigo) + ' em '
+                        + esc(p.nome) + (repoe.length > 1 ? ' (' + (i + 1) + ' de ' + repoe.length + ')' : '')
+                        + '...</p>';
+                    try {
+                        const r = await fetch('/api/planograma/buscar?pdv=' + p.id
+                            + '&codigo=' + encodeURIComponent(codigo));
+                        const d = await Resposta.ler(r);
+                        if (!r.ok || d.erro) {
+                            leituras.push({ pdv: p, erro: d.erro || 'Não consegui falar com o TouchPay.' });
+                            continue;
+                        }
+                        if (!compras && d.compras) compras = d.compras;
+                        leituras.push({ pdv: p, onde: d.onde, codigo: d.codigo,
+                                        entrada: d.entrada || null, produto: d.produto || null });
+                    } catch (e) {
+                        leituras.push({ pdv: p, erro: 'Sem resposta — confira o sinal.' });
+                    }
                 }
-                desenhar(d);
-            } catch (e) {
-                aviso('erro', 'Sem resposta — confira o sinal e bipe de novo.');
+                desenhar(codigo, leituras, compras);
             } finally {
                 procurando = false;
                 preencher = null;
@@ -384,23 +464,48 @@
 
         // ---- desenho da ficha ----
 
-        function desenhar(d) {
-            if (d.onde === 'nenhum') {
+        function nomes(lista) {
+            const n = lista.map((l) => l.pdv.nome);
+            return n.length <= 1 ? n.join('') : n.slice(0, -1).join(', ') + ' e ' + n[n.length - 1];
+        }
+
+        function desenhar(codigo, leituras, compras) {
+            const achadas = leituras.filter((l) => !l.erro && (l.onde === 'planograma' || l.onde === 'cadastro'));
+            if (!achadas.length) {
+                const erros = leituras.filter((l) => l.erro);
+                if (erros.length === leituras.length) {
+                    aviso('erro', erros.map((l) => '<strong>' + esc(l.pdv.nome) + ':</strong> ' + esc(l.erro))
+                        .join('<br>'));
+                    return;
+                }
                 // Terceiro degrau: fim da linha de proposito. Cadastrar produto
                 // pede foto, categoria, unidade e tributacao — nada que se
                 // preencha de pe no corredor, e errar ali sai caro depois.
                 aviso('info',
-                    '<strong>' + esc(d.codigo) + ' não está cadastrado.</strong> '
+                    '<strong>' + esc(codigo) + ' não está cadastrado.</strong> '
                     + 'Não está no planograma nem no cadastro de produtos. '
                     + 'Esse tem que ser feito na mão, no painel do TouchPay.');
                 return;
             }
 
-            const novo  = d.onde === 'cadastro';
-            const ficha = novo ? d.produto : d.entrada;
-            const atual = novo
-                ? { preco: null, estoque: 0, necessaria: 0, critico: 0 }
-                : ficha;
+            const base  = achadas.filter((l) => l.onde === 'planograma')[0] || achadas[0];
+            const ficha = base.onde === 'planograma' ? base.entrada : base.produto;
+            const noPlano = leituras.filter((l) => l.onde === 'planograma');
+            const soCadastro = leituras.filter((l) => l.onde === 'cadastro');
+            const ref = precoReferencia(leituras);
+
+            let onde = '';
+            if (noPlano.length) onde += 'No planograma de <strong>' + esc(nomes(noPlano)) + '</strong>. ';
+            if (soCadastro.length) {
+                onde += (noPlano.length ? 'Fora do planograma de ' : 'Está no cadastro, mas fora do planograma de ')
+                    + '<strong>' + esc(nomes(soCadastro)) + '</strong>: marcando, ele entra.';
+            }
+
+            const preco = valorComum(leituras, 'preco');
+            const nec   = valorComum(leituras, 'necessaria');
+            const cri   = valorComum(leituras, 'critico');
+            const dica  = (v, dinheiro) => (v === 'varia' ? 'cada um o seu'
+                : (v === null ? (dinheiro ? '0,00' : '0') : (dinheiro ? Number(v).toFixed(2).replace('.', ',') : qtdTexto(v))));
 
             alvo.innerHTML =
                 '<div class="cartao" id="pg-ficha">' +
@@ -408,12 +513,8 @@
                     '<span class="forte">' + esc(ficha.descricao || ('produto ' + ficha.produto_id)) + '</span>' +
                     '<span class="valor">' + esc(ficha.ean || ficha.codigo) + '</span>' +
                   '</div>' +
-                  (novo
-                    ? '<p class="ajuda">Está no cadastro mas <strong>não no planograma</strong>. '
-                      + 'Salvando, ele entra.</p>'
-                    : '<p class="ajuda">No planograma. Tem <strong>' + qtdTexto(atual.estoque)
-                      + '</strong> em estoque agora.</p>') +
-                  blocoCompras(d.compras) +
+                  '<p class="ajuda">' + onde + '</p>' +
+                  blocoCompras(compras) +
                   '<div class="pg-calc">' +
                     '<div class="pg-campos">' +
                       linhaAux('custo', 'Custo (R$)', '', '0,00') +
@@ -422,24 +523,24 @@
                     '<p class="ajuda" id="pg-conta"></p>' +
                   '</div>' +
                   '<div class="pg-campos">' +
-                    linhaCampo('preco', 'Preço (R$)', atual.preco, '0,00') +
-                    linhaCampo('estoque', 'Estoque', atual.estoque, '0') +
-                    linhaCampo('necessaria', 'Necessária', atual.necessaria, '0') +
-                    linhaCampo('critico', 'Crítico', atual.critico, '0') +
+                    linhaCampo('preco', 'Preço (R$)', dica(preco, true)) +
+                    linhaCampo('entrada', 'Entrada (soma)', '0') +
+                    linhaCampo('necessaria', 'Necessária', dica(nec, false)) +
+                    linhaCampo('critico', 'Crítico', dica(cri, false)) +
                   '</div>' +
-                  '<p class="ajuda">' +
-                    'O estoque é <strong>definido</strong>, não somado: o TouchPay passa a ter '
-                    + 'exatamente o número digitado.' +
-                  '</p>' +
-                  blocoValidade(atual.validade || null) +
+                  '<label class="pg-escolha pg-exato">' +
+                    '<input type="checkbox" id="pg-exato">' +
+                    '<span>Contei a gôndola: definir o estoque exato</span>' +
+                  '</label>' +
+                  '<p class="ajuda" id="pg-ajuda-estoque"></p>' +
+                  blocoValidade(leituras) +
+                  blocoOnde(leituras, ref) +
                   '<div id="pg-acao">' +
-                    '<button type="button" class="botao" id="pg-salvar">' +
-                      (novo ? 'Incluir no planograma' : 'Salvar') +
-                    '</button>' +
+                    '<button type="button" class="botao" id="pg-salvar">Salvar</button>' +
                   '</div>' +
                 '</div>';
 
-            const ctx = { d: d, novo: novo, ficha: ficha, atual: atual };
+            const ctx = { codigo: codigo, leituras: leituras, ref: ref };
             ligarCompras();
             ligarConta();
             // So a primeira ficha, que e a do produto que veio no link: o bipe
@@ -449,21 +550,21 @@
                 aplicarPreenchimento(preencher);
                 preencher = null;
             }
-            ligarValidade(atual.validade || null);
+            ligarEstoque();
+            ligarValidade(leituras);
+            ligarOnde();
             doc.getElementById('pg-salvar').addEventListener('click', () => resumir(ctx));
         }
 
-        function linhaCampo(nome, rotulo, valor, dica) {
-            // O estoque vem sempre vazio, com o numero de agora so de dica: e so
-            // digitar, sem apagar antes. Vazio = "nao mexe", entao salvar sem
-            // tocar mantem o estoque real como esta.
-            const soDica = nome === 'estoque';
-            if (soDica && valor !== null && valor !== undefined) dica = qtdTexto(valor);
-            const v = valor === null || valor === undefined || soDica ? '' :
-                (nome === 'preco' ? Number(valor).toFixed(2).replace('.', ',') : qtdTexto(valor));
-            return '<label>' + rotulo +
+        /**
+         * Campo que vai para o TouchPay. Sempre em branco, com o valor de hoje
+         * so de dica: em branco e "nao mexe", e e isso que deixa a mesma ficha
+         * valer para mercadinhos com precos diferentes.
+         */
+        function linhaCampo(nome, rotulo, dica) {
+            return '<label><span data-rotulo="' + nome + '">' + rotulo + '</span>' +
                 '<input type="text" inputmode="decimal" data-campo="' + nome + '" ' +
-                       'value="' + esc(v) + '" placeholder="' + esc(dica) + '" ' +
+                       'value="" placeholder="' + esc(dica) + '" ' +
                        'autocomplete="off" autocorrect="off" spellcheck="false">' +
                 '</label>';
         }
@@ -473,8 +574,7 @@
          *
          * Vai com `data-aux` e nao com `data-campo` de proposito: `lidos()`
          * procura por `data-campo`, entao o que nasce aqui nunca entra no
-         * corpo do POST nem no resumo de/para. O TouchPay continua recebendo
-         * os mesmos quatro campos de sempre.
+         * corpo do POST nem no resumo de/para.
          */
         function linhaAux(nome, rotulo, valor, dica) {
             return '<label>' + rotulo +
@@ -489,11 +589,7 @@
          *
          * Fica logo acima do custo porque e para ele que serve: quem repoe
          * olha a ultima compra e faz custo x taxa. Cada linha e um botao —
-         * tocar poe aquele unitario no campo de custo, em vez de a pessoa
-         * transcrever de uma linha para a outra com o dedo.
-         *
-         * O unitario e o liquido (o que saiu do bolso), o mesmo das
-         * estatisticas e do custo do estoque.
+         * tocar poe aquele unitario no campo de custo.
          */
         function blocoCompras(c) {
             const linhas = (c && c.linhas) || [];
@@ -544,9 +640,7 @@
          *
          * A linha de baixo repete a conta por extenso, e nao so o resultado,
          * porque e nela que se ve o custo que entrou como R$ 950,00 em vez de
-         * R$ 9,50. O preco calculado continua sendo um campo comum: da para
-         * corrigir na mao por cima, e o resumo do "Salvar" confere o numero
-         * final de um jeito so, venha ele da conta ou do dedo.
+         * R$ 9,50. O preco calculado continua sendo um campo comum.
          */
         function ligarConta() {
             const elCusto = alvo.querySelector('[data-aux="custo"]');
@@ -584,14 +678,7 @@
             refazer();
         }
 
-        /**
-         * Custo e taxa vindos da sugestao de promocao.
-         *
-         * Entram nos dois campos auxiliares, e nao direto no preco: a conta
-         * aparece por extenso embaixo, igual a quando se digita, e e ela que
-         * mostra o custo errado antes de ele virar etiqueta. O evento vai no
-         * custo, que refaz a conta sem gravar a taxa como a de todo dia.
-         */
+        /** Custo e taxa vindos da sugestao de promocao. */
         function aplicarPreenchimento(p) {
             const elCusto = alvo.querySelector('[data-aux="custo"]');
             const elTaxa  = alvo.querySelector('[data-aux="taxa"]');
@@ -610,30 +697,56 @@
         }
 
         /**
+         * Entrada ou estoque exato. O padrao e a entrada, que soma ao estoque
+         * de cada mercadinho marcado; o exato e para quem contou a gondola, e
+         * so faz sentido num mercadinho por vez.
+         */
+        function ligarEstoque() {
+            const exato = doc.getElementById('pg-exato');
+            const el    = alvo.querySelector('[data-campo="entrada"]');
+            const rot   = alvo.querySelector('[data-rotulo="entrada"]');
+            const ajuda = doc.getElementById('pg-ajuda-estoque');
+            function refazer() {
+                if (exato.checked) {
+                    rot.textContent = 'Estoque exato';
+                    el.placeholder = '0';
+                    ajuda.innerHTML = 'O TouchPay passa a ter <strong>exatamente</strong> o número digitado. '
+                        + 'Só vale com um mercadinho marcado.';
+                } else {
+                    rot.textContent = 'Entrada (soma)';
+                    el.placeholder = '0';
+                    ajuda.innerHTML = 'A entrada <strong>soma</strong> ao estoque de cada mercadinho marcado. '
+                        + 'Campo em branco não mexe: cada um fica com o que tem.';
+                }
+            }
+            exato.addEventListener('change', refazer);
+            refazer();
+        }
+
+        /**
          * A validade. Um campo, e uma escolha que so aparece quando precisa.
          *
-         * Mostrar a data que ja esta no estoque nao e enfeite: e o que torna
-         * a decisao possivel. Sem ela, quem repoe com um lote mais novo
-         * empurraria a validade para a frente sem saber que ha pacote velho
-         * atras — e o aviso de vencimento chegaria tarde demais.
+         * Mostrar a data que ja esta no estoque de cada mercadinho e o que
+         * torna a decisao possivel: repor com lote novo nao pode empurrar a
+         * data para a frente e esconder o pacote velho que ficou la atras.
          */
-        function blocoValidade(atual) {
+        function blocoValidade(leituras) {
+            const hoje = leituras.filter((l) => l.onde === 'planograma')
+                .map((l) => esc(l.pdv.nome) + ' <strong>' + esc(dataBr(l.entrada.validade || null)) + '</strong>');
             return '<div class="pg-validade">' +
                      '<label>Validade do que estou repondo' +
                        '<input type="text" data-data="validade" inputmode="numeric" ' +
                               'placeholder="dd/mm/aaaa" maxlength="10" ' +
                               'autocomplete="off" spellcheck="false">' +
                      '</label>' +
-                     '<p class="ajuda" id="pg-val-atual">' +
-                       (atual
-                         ? 'No estoque hoje: <strong>' + esc(dataBr(atual)) + '</strong>'
-                         : 'Nenhuma validade cadastrada neste produto.') +
+                     '<p class="ajuda">' +
+                       (hoje.length ? 'No estoque hoje: ' + hoje.join(' · ') : 'Nenhuma validade cadastrada.') +
                      '</p>' +
                      '<div id="pg-val-escolha"></div>' +
                    '</div>';
         }
 
-        function ligarValidade(atual) {
+        function ligarValidade(leituras) {
             const el = alvo.querySelector('[data-data="validade"]');
             const cx = doc.getElementById('pg-val-escolha');
             if (!el || !cx) return;
@@ -648,30 +761,25 @@
                     return;
                 }
 
-                const dec = validadeDecidir(atual, nova);
-                if (dec.acao === 'nada') {
-                    cx.innerHTML = '<p class="ajuda">' + esc(dec.motivo) + '</p>';
+                // Onde a do estoque vence antes, a recomendacao e mante-la. A
+                // escolha e de quem olha a gondola, entao aparece — marcada,
+                // nunca imposta.
+                const antes = leituras.filter((l) => l.onde === 'planograma'
+                    && validadeDecidir(l.entrada.validade || null, nova).acao === 'manter');
+                if (!antes.length) {
+                    cx.innerHTML = '<p class="ajuda">Vai gravar <strong>' + esc(dataBr(nova))
+                        + '</strong> onde ela vence antes da que está lá (ou onde não há nenhuma).</p>';
                     return;
                 }
-                if (!atual) {
-                    cx.innerHTML = '<p class="ajuda">' + esc(dec.motivo)
-                        + ' Vai gravar <strong>' + esc(dataBr(nova)) + '</strong>.</p>';
-                    return;
-                }
-
-                // As duas datas existem e brigam: a escolha e de quem esta
-                // olhando a gondola. A recomendada vem marcada, nunca imposta.
                 cx.innerHTML =
-                    '<p class="ajuda">' + esc(dec.motivo) + '</p>' +
+                    '<p class="ajuda">Em ' + esc(nomes(antes)) + ' a do estoque vence antes.</p>' +
                     '<label class="pg-escolha">' +
-                      '<input type="radio" name="pg-val" value="manter"' +
-                        (dec.recomendado === 'manter' ? ' checked' : '') + '>' +
-                      '<span>Manter ' + esc(dataBr(atual)) + '</span>' +
+                      '<input type="radio" name="pg-val" value="auto" checked>' +
+                      '<span>Manter a do estoque onde ela vence antes</span>' +
                     '</label>' +
                     '<label class="pg-escolha">' +
-                      '<input type="radio" name="pg-val" value="gravar"' +
-                        (dec.recomendado === 'gravar' ? ' checked' : '') + '>' +
-                      '<span>Gravar ' + esc(dataBr(nova)) + '</span>' +
+                      '<input type="radio" name="pg-val" value="gravar">' +
+                      '<span>Gravar ' + esc(dataBr(nova)) + ' em todos</span>' +
                     '</label>';
             }
 
@@ -687,84 +795,171 @@
             el.addEventListener('change', refazer);
         }
 
-        /** O que a pessoa decidiu sobre a validade. */
-        function validadeLida(atual) {
-            const el = alvo.querySelector('[data-data="validade"]');
-            const nova = el ? dataIso(el.value) : null;
-            if (!nova) return { acao: 'nada', data: null };
-
-            const marcado = alvo.querySelector('input[name="pg-val"]:checked');
-            const acao = marcado ? marcado.value : validadeDecidir(atual, nova).recomendado;
-            return { acao: acao, data: nova };
+        /**
+         * A pergunta, no fim: em quais mercadinhos. Cada opcao traz o que
+         * aquele mercadinho tem hoje, para a escolha ser feita olhando.
+         */
+        function blocoOnde(leituras, ref) {
+            const itens = leituras.map((l) => {
+                let txt;
+                let pode = true;
+                if (l.erro) {
+                    txt = l.erro;
+                    pode = false;
+                } else if (l.onde === 'planograma') {
+                    const e = l.entrada;
+                    txt = moeda(e.preco) + ' · estoque ' + qtdTexto(e.estoque)
+                        + ' · nec. ' + qtdTexto(e.necessaria) + ' · crít. ' + qtdTexto(e.critico);
+                } else if (l.onde === 'cadastro') {
+                    txt = ref
+                        ? 'Fora do planograma: entra com ' + moeda(ref.preco) + ' (preço de ' + ref.pdv + ') se você não digitar outro'
+                        : 'Fora do planograma: entra com o preço que você digitar';
+                } else {
+                    txt = 'Não está cadastrado no TouchPay';
+                    pode = false;
+                }
+                const marcado = pode && marcados.has(l.pdv.id);
+                return '<label class="pg-escolha">' +
+                         '<input type="checkbox" data-onde="' + l.pdv.id + '"' +
+                           (marcado ? ' checked' : '') + (pode ? '' : ' disabled') + '>' +
+                         '<span class="pg-onde-txt"><span class="forte">' + esc(l.pdv.nome) + '</span>' +
+                           '<small>' + esc(txt) + '</small></span>' +
+                       '</label>';
+            }).join('');
+            const varios = leituras.filter((l) => !l.erro && (l.onde === 'planograma' || l.onde === 'cadastro')).length > 1;
+            return '<div class="pg-onde">' +
+                     '<div class="pg-onde-cabeca">' +
+                       '<h3>Em qual mercadinho vai repor?</h3>' +
+                       (varios ? '<button type="button" class="botao botao-alt" id="pg-todos">Todos</button>' : '') +
+                     '</div>' +
+                     itens +
+                   '</div>';
         }
 
-        function lidos() {
-            const saida = {};
-            alvo.querySelectorAll('[data-campo]').forEach((el) => {
-                saida[el.dataset.campo] = numero(el.value);
+        function ligarOnde() {
+            const caixas = alvo.querySelectorAll('[data-onde]');
+            caixas.forEach((c) => {
+                c.addEventListener('change', () => {
+                    const id = Number(c.dataset.onde);
+                    if (c.checked) marcados.add(id); else marcados.delete(id);
+                });
             });
-            return saida;
+            const todos = doc.getElementById('pg-todos');
+            if (todos) {
+                todos.addEventListener('click', () => {
+                    caixas.forEach((c) => {
+                        if (c.disabled || c.checked) return;
+                        c.checked = true;
+                        c.dispatchEvent(new Event('change', { bubbles: true }));
+                    });
+                });
+            }
+        }
+
+        // ---- ler a ficha ----
+
+        function ficha() {
+            const v = (nome) => {
+                const el = alvo.querySelector('[data-campo="' + nome + '"]');
+                return el ? numero(el.value) : null;
+            };
+            const exato = !!(doc.getElementById('pg-exato') || {}).checked;
+            const elVal = alvo.querySelector('[data-data="validade"]');
+            const marcadoVal = alvo.querySelector('input[name="pg-val"]:checked');
+            const qtd = v('entrada');
+            return {
+                preco:      v('preco'),
+                entrada:    exato ? null : qtd,
+                estoque:    exato ? qtd : null,
+                exato:      exato,
+                necessaria: v('necessaria'),
+                critico:    v('critico'),
+                validade:   elVal ? dataIso(elVal.value) : null,
+                validadeAcao: marcadoVal ? marcadoVal.value : 'auto',
+                onde:       Array.prototype.map.call(alvo.querySelectorAll('[data-onde]:checked'),
+                                (c) => Number(c.dataset.onde)),
+            };
+        }
+
+        /** Mesma ficha? Serve para o resumo nao poder mentir. */
+        function mesmaFicha(a, b) {
+            return mesmosCampos(a, b)
+                && a.entrada === b.entrada && a.exato === b.exato
+                && a.validade === b.validade && a.validadeAcao === b.validadeAcao
+                && a.onde.join(',') === b.onde.join(',');
         }
 
         // ---- confirmar ----
 
-        /**
-         * O segundo toque. Entre o "Salvar" e o envio entra este resumo, que
-         * e a unica chance de ver que o preco foi de 9,50 para 950 porque a
-         * virgula nao entrou.
-         */
         /** Todo campo que a pessoa consegue mexer na ficha. */
         function camposDaFicha() {
             return alvo.querySelectorAll(
-                '[data-campo], [data-aux], [data-data], input[name="pg-val"]');
+                '[data-campo], [data-aux], [data-data], input[name="pg-val"], [data-onde], #pg-exato');
         }
 
         /** De volta ao botao de Salvar, com o resumo descartado. */
         function voltarAoSalvar(ctx) {
             const acao = doc.getElementById('pg-acao');
             if (!acao) return;
-            acao.innerHTML = '<button type="button" class="botao" id="pg-salvar">'
-                + (ctx.novo ? 'Incluir no planograma' : 'Salvar') + '</button>';
+            acao.innerHTML = '<button type="button" class="botao" id="pg-salvar">Salvar</button>';
             doc.getElementById('pg-salvar').addEventListener('click', () => resumir(ctx));
         }
 
-        function resumir(ctx) {
-            const agora = lidos();
-            const lista = ctx.novo
-                ? mudancas({ preco: null, estoque: 0, necessaria: 0, critico: 0 }, agora)
-                : mudancas(ctx.atual, agora);
+        function recusar(ctx, html) {
+            voltarAoSalvar(ctx);
+            doc.getElementById('pg-acao').insertAdjacentHTML('afterbegin', html);
+        }
 
-            const val = validadeLida(ctx.atual.validade || null);
-            // Validade so entra no resumo quando vai mesmo mudar: "manter" e
-            // uma decisao de nao escrever, e anunciar isso como alteracao
-            // faria o resumo mentir sobre o que esta prestes a sair daqui.
-            const trocaValidade = val.acao === 'gravar'
-                && val.data !== (ctx.atual.validade || null);
+        /**
+         * O segundo toque. Entre o "Salvar" e o envio entra este resumo, um
+         * bloco por mercadinho — a unica chance de ver que o preco foi de 9,50
+         * para 950 porque a virgula nao entrou, ou que o Mirante ficou de fora.
+         */
+        function resumir(ctx) {
+            const f = ficha();
+            if (!f.onde.length) {
+                recusar(ctx, '<p class="aviso aviso-erro">Marque em qual mercadinho vai repor.</p>');
+                return;
+            }
+            if (f.exato && f.onde.length > 1) {
+                recusar(ctx, '<p class="aviso aviso-erro">Estoque exato é a contagem de uma gôndola só: '
+                    + 'marque um mercadinho, ou desligue “definir o estoque exato” para somar a entrada.</p>');
+                return;
+            }
+            const elVal = alvo.querySelector('[data-data="validade"]');
+            if (elVal && elVal.value.trim() !== '' && (!f.validade || !validadePlausivel(f.validade))) {
+                recusar(ctx, '<p class="aviso aviso-erro">Confira a validade (dd/mm/aaaa).</p>');
+                return;
+            }
+            if (f.entrada !== null && f.entrada < 0) {
+                recusar(ctx, '<p class="aviso aviso-erro">A entrada não pode ser negativa.</p>');
+                return;
+            }
+
+            const planos = ctx.leituras
+                .filter((l) => f.onde.indexOf(l.pdv.id) >= 0)
+                .map((l) => planoPdv(l, f, ctx.ref));
+
+            const erros = planos.filter((p) => p.erro);
+            if (erros.length) {
+                recusar(ctx, '<p class="aviso aviso-erro">' + erros.map((p) =>
+                    '<strong>' + esc(p.pdv.nome) + ':</strong> ' + esc(p.erro)).join('<br>') + '</p>');
+                return;
+            }
+            if (planos.every((p) => p.nada)) {
+                recusar(ctx, '<p class="ajuda">Nada mudou.</p>');
+                return;
+            }
+
+            const blocos = planos.map((p) =>
+                '<strong>' + esc(p.pdv.nome) + '</strong>' +
+                (p.novo ? ' — entra no planograma' + (p.precoDe ? ' com o preço de ' + esc(p.precoDe) : '') : '') +
+                '<br>' + (p.nada ? 'Nada muda aqui.' : p.linhas.map(esc).join('<br>'))
+            );
 
             const acao = doc.getElementById('pg-acao');
-
-            if (ctx.novo && !(agora.preco > 0)) {
-                voltarAoSalvar(ctx);
-                acao.insertAdjacentHTML('afterbegin',
-                    '<p class="aviso aviso-erro">Produto novo no planograma precisa de preço.</p>');
-                return;
-            }
-            if (!ctx.novo && !lista.length && !trocaValidade) {
-                voltarAoSalvar(ctx);
-                acao.insertAdjacentHTML('afterbegin', '<p class="ajuda">Nada mudou.</p>');
-                return;
-            }
-
-            const linhas = lista.map((m) => esc(frase(m)));
-            if (trocaValidade) {
-                linhas.push(esc(fraseValidade(ctx.atual.validade || null, val.data)));
-            }
-
             acao.innerHTML =
-                '<div class="aviso aviso-info">' +
-                  (ctx.novo ? '<strong>Vai entrar no planograma.</strong><br>' : '') +
-                  linhas.join('<br>') +
-                '</div>' +
+                '<div class="aviso aviso-info">' + blocos.join('<br><br>') + '</div>' +
                 '<div class="duas">' +
                   '<button type="button" class="botao" id="pg-confirmar">Confirmar</button>' +
                   '<button type="button" class="botao botao-alt" id="pg-cancelar">Voltar</button>' +
@@ -772,12 +967,10 @@
 
             doc.getElementById('pg-cancelar').addEventListener('click', () => voltarAoSalvar(ctx));
 
-            // Os campos continuam editaveis com o resumo na tela, e e assim
-            // que tem de ser: quem viu o de/para e reparou que digitou errado
-            // corrige ali mesmo. So que dai o resumo passa a descrever um
-            // estado que nao existe mais — entao mexer em qualquer campo o
-            // derruba, e a conferencia recomeca. Confirmar so confirma o que
-            // esta escrito na tela naquele instante.
+            // Os campos continuam editaveis com o resumo na tela: quem viu o
+            // de/para e reparou que digitou errado corrige ali mesmo. So que
+            // dai o resumo passa a descrever um estado que nao existe mais —
+            // entao mexer em qualquer campo (ou num mercadinho) o derruba.
             let vivo = true;
             const derrubar = () => {
                 if (!vivo) return;
@@ -790,80 +983,69 @@
             });
 
             doc.getElementById('pg-confirmar').addEventListener('click', () => {
-                // Cinto e suspensorio. Se algum campo mudou por um caminho que
-                // nao disparou os eventos acima, o resumo volta em vez de
-                // mandar numero que ninguem conferiu.
-                const conferir = lidos();
-                const valAgora = validadeLida(ctx.atual.validade || null);
-                if (!mesmosCampos(agora, conferir)
-                    || val.acao !== valAgora.acao || val.data !== valAgora.data) {
+                // Cinto e suspensorio: campo que mudou por um caminho que nao
+                // disparou os eventos acima reabre o resumo em vez de mandar
+                // numero que ninguem conferiu.
+                if (!mesmaFicha(f, ficha())) {
                     resumir(ctx);
                     return;
                 }
-                enviar(ctx, agora, lista, val, linhas);
+                vivo = false;
+                enviar(planos.filter((p) => !p.nada));
             });
         }
 
-        async function enviar(ctx, agora, lista, val, linhas) {
+        /**
+         * Um mercadinho por vez, e cada um responde por si: "Italia salvo,
+         * Mirante falhou" e mais util que um erro so para os tres. Nada e
+         * mandado de novo sozinho — a entrada soma, e repetir num mercadinho
+         * que ja gravou poria a mercadoria duas vezes no estoque.
+         */
+        async function enviar(planos) {
             const acao = doc.getElementById('pg-acao');
-            acao.innerHTML = '<p class="ajuda">Mandando para o TouchPay...</p>';
-
             const meta = doc.querySelector('meta[name="csrf"]');
-            const corpo = {
-                pdv:        pdvAtual(),
-                produto_id: ctx.ficha.produto_id,
-                codigo:     ctx.ficha.ean || ctx.ficha.codigo,
-                descricao:  ctx.ficha.descricao,
-                preco:      agora.preco,
-                estoque:    agora.estoque,
-                necessaria: agora.necessaria,
-                critico:    agora.critico,
-                // A data e a decisao vao separadas: o servidor precisa saber
-                // que "manter" foi escolha, e nao campo que ficou em branco.
-                validade:       val ? val.data : null,
-                validade_acao:  val ? val.acao : 'nada',
-                // O que ESTA tela viu. O servidor compara com o valor de agora
-                // antes de gravar: se alguem mexeu nesse meio tempo, a
-                // gravacao para em vez de desfazer o trabalho do outro calada.
-                visto:      ctx.novo ? null : {
-                    preco: ctx.atual.preco, estoque: ctx.atual.estoque,
-                    necessaria: ctx.atual.necessaria, critico: ctx.atual.critico,
-                    validade: ctx.atual.validade || null,
-                },
-            };
+            const res = [];
 
-            try {
-                const r = await fetch('/api/planograma/salvar', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-Token': meta ? meta.getAttribute('content') : '',
-                    },
-                    body: JSON.stringify(corpo),
-                });
-                const d = await Resposta.ler(r);
-
-                if (r.status === 409 && d.conflito) {
-                    aviso('erro', '<strong>Alguém mexeu neste produto enquanto a tela estava aberta.</strong> '
-                        + 'Nada foi salvo. Bipe de novo para ver os valores de agora.');
-                    return;
+            for (let i = 0; i < planos.length; i++) {
+                const p = planos[i];
+                acao.innerHTML = '<p class="ajuda">Mandando para o TouchPay: ' + esc(p.pdv.nome)
+                    + (planos.length > 1 ? ' (' + (i + 1) + ' de ' + planos.length + ')' : '') + '...</p>';
+                try {
+                    const r = await fetch('/api/planograma/salvar', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRF-Token': meta ? meta.getAttribute('content') : '',
+                        },
+                        body: JSON.stringify(p.corpo),
+                    });
+                    const d = await Resposta.ler(r);
+                    if (r.status === 409 && d.conflito) {
+                        res.push({ p: p, ok: false, txt: 'Alguém mexeu neste produto enquanto a tela estava aberta. Nada foi salvo aqui.' });
+                    } else if (!r.ok || d.ok === false) {
+                        res.push({ p: p, ok: false, txt: d.erro || 'O TouchPay recusou a alteração.' });
+                    } else {
+                        res.push({ p: p, ok: true, txt: p.linhas.length ? p.linhas.join(' · ') : 'Entrou no planograma.' });
+                    }
+                } catch (e) {
+                    // Sem resposta nao quer dizer que nao gravou: pode ter ido e
+                    // a volta e que se perdeu. Com a entrada somando, mandar de
+                    // novo no escuro poria a mercadoria duas vezes.
+                    res.push({ p: p, ok: false, txt: 'Sem resposta do TouchPay: pode ter salvo ou não.' });
                 }
-                if (!r.ok || d.ok === false) {
-                    aviso('erro', esc(d.erro || 'O TouchPay recusou a alteração.'));
-                    return;
-                }
-
-                const resumo = (linhas && linhas.length) ? linhas.join('<br>') : '';
-                aviso('ok', '<strong>Salvo.</strong> ' + (resumo || 'Entrou no planograma.'));
-                campo.value = '';
-            } catch (e) {
-                // Sem resposta nao quer dizer que nao gravou: pode ter ido e a
-                // volta e que se perdeu. Dizer "falhou" faria a pessoa mandar
-                // de novo, e mandar de novo um estoque que ja entrou nao e
-                // grave (define, nao soma) — mas o preco merece conferencia.
-                aviso('erro', '<strong>Sem resposta do TouchPay.</strong> '
-                    + 'Pode ter salvo ou não. Bipe o produto de novo para conferir.');
             }
+
+            const falhas = res.filter((r) => !r.ok);
+            const linhas = res.map((r) => '<strong>' + esc(r.p.pdv.nome) + ':</strong> '
+                + (r.ok ? 'salvo. ' : '') + esc(r.txt));
+            if (!falhas.length) {
+                aviso('ok', '<strong>Salvo.</strong><br>' + linhas.join('<br>'));
+                campo.value = '';
+                return;
+            }
+            aviso('erro', linhas.join('<br>') + '<br><br>'
+                + 'Bipe o produto de novo e confira os números antes de salvar outra vez'
+                + (res.some((r) => r.ok) ? ' — e desmarque os que já deram certo' : '') + '.');
         }
 
         // ---- entradas ----
@@ -879,13 +1061,14 @@
             procurar(ev.detail);
         });
 
-        // Chegou de um link (a sugestao de promocao): ja abre a ficha do
-        // produto no PDV certo, com custo e taxa esperando no lugar.
+        // Chegou de um link (a sugestao de promocao, a tela Sem planograma):
+        // ja abre a ficha, com custo e taxa esperando no lugar. O PDV do link
+        // vem marcado no fim — a promocao e de um mercadinho so.
         try {
             const q = new URLSearchParams(global.location.search);
+            const pdvLink = Number(q.get('pdv')) || 0;
+            if (pdvLink && repoe.some((p) => p.id === pdvLink)) marcados.add(pdvLink);
             const codigo = (q.get('codigo') || '').trim();
-            // Veio do botao Repor, que ja perguntou o PDV na folha: abre nele.
-            if (!codigo && q.get('pdv')) escolherPdv(q.get('pdv'));
             if (codigo) {
                 preencher = {
                     codigo: codigo,
@@ -893,21 +1076,13 @@
                     taxa: q.get('taxa') || '',
                     promo: q.get('promo') === '1',
                 };
-                // Recarregar a pagina nao pode reabrir a mesma ficha por cima
-                // do que ja foi feito nela.
-                if (global.history && global.history.replaceState) {
-                    global.history.replaceState(null, '', global.location.pathname);
-                }
                 campo.value = codigo;
-                // O link costuma trazer o PDV (a promocao e de um PDV so) e ai
-                // a pergunta se pula. Sem ele, a ficha espera a escolha.
-                const pdv = q.get('pdv');
-                if (pdv) escolherPdv(pdv);
-                if (pdvAtual()) {
-                    procurar(codigo);
-                } else {
-                    procurarAoEscolher = codigo;
-                }
+                procurar(codigo);
+            }
+            // Recarregar a pagina nao pode reabrir a mesma ficha por cima do
+            // que ja foi feito nela, nem marcar de novo o mercadinho do link.
+            if ((codigo || pdvLink) && global.history && global.history.replaceState) {
+                global.history.replaceState(null, '', global.location.pathname);
             }
         } catch (e) { /* navegador sem URLSearchParams: a tela segue normal */ }
     }

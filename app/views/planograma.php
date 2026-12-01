@@ -35,9 +35,10 @@
         '<a class="ver-mais" href="/planograma/importar">Em lote' . icone('seta-dir') . '</a>', true) ?>
     <?= mais_inicio('Como funciona', 'Esconder') ?>
         <p class="ajuda">
-        Bipe o produto na gôndola: se ele estiver no planograma, dá para mudar preço,
-        quantidade necessária, crítico e estoque. Se não estiver, mas existir no cadastro,
-        ele entra no planograma na hora. O preço pode sair da conta
+        Bipe o produto na gôndola: a ficha mostra como ele está em cada mercadinho.
+        Mude preço, entrada, necessária, crítico e validade, e no fim marque em quais
+        mercadinhos vai repor (um, alguns ou todos). Onde ele ainda não estiver no
+        planograma mas existir no cadastro, ele entra na hora. O preço pode sair da conta
         <strong>custo × taxa</strong>, com o custo da nota do atacado, e a validade
         mostra a que já está no estoque antes de você trocar.
         <a href="/loja?ordem=validade">Ver o que vence primeiro</a>.
@@ -52,40 +53,9 @@
          'plano' => (int) ($p['planograma_id'] ?? 0),
      ], $pdvs), JSON_UNESCAPED_UNICODE)) ?>">
 
-    <!-- Primeiro a pergunta: o PDV nao vem mais pre-escolhido com o da ultima
-         vez. Camera, busca e ficha so aparecem depois do toque aqui. -->
-    <div id="pg-escolher" class="cartao">
-        <?= cartao_cabeca('pdv', 'Qual ponto de venda você vai repor?', 'Escolha antes de bipar') ?>
-        <ul class="lista escolher-pdv">
-            <?php foreach ($pdvs as $p): $sem = (int) ($p['planograma_id'] ?? 0) === 0; ?>
-                <li><button type="button" class="escolher-pdv-item" data-pdv="<?= (int) $p['id'] ?>"<?= $sem ? ' disabled' : '' ?>>
-                    <div class="linha-topo">
-                        <span class="forte"><?= e($p['nome']) ?></span>
-                        <span class="valor"><?= $sem ? 'sem planograma' : '›' ?></span>
-                    </div>
-                    <div class="linha-baixo" hidden><span>da última vez</span></div>
-                </button></li>
-            <?php endforeach; ?>
-        </ul>
-    </div>
-
-    <div id="pg-trabalho" hidden>
-    <div class="cartao pg-escolhido">
-        <div class="linha-topo">
-            <span>Repondo em <strong id="pg-pdv-nome"></strong></span>
-            <button type="button" id="pg-trocar" class="botao botao-alt">Trocar</button>
-        </div>
-        <select id="pg-pdv" hidden aria-hidden="true" tabindex="-1">
-            <option value="0"></option>
-            <?php foreach ($pdvs as $p): ?>
-                <option value="<?= (int) $p['id'] ?>"<?= (int) ($p['planograma_id'] ?? 0) === 0 ? ' disabled' : '' ?>>
-                    <?= e($p['nome']) ?>
-                </option>
-            <?php endforeach; ?>
-        </select>
-        <p class="ajuda" id="pg-plano"></p>
-    </div>
-
+    <!-- O mercadinho e a ultima pergunta, e nao a primeira: bipe, mexa na
+         ficha e so entao marque onde vai (um, dois ou todos). A ficha mostra
+         o que cada um tem hoje, entao a escolha e feita olhando os numeros. -->
     <div class="camera-caixa larga" id="camera">
         <video id="video" muted playsinline></video>
         <div class="camera-espera" id="espera">
@@ -114,7 +84,6 @@
     </form>
 
     <div id="pg-resultado"></div>
-    </div>
 
     <?php if ($log): ?>
         <div class="cartao recolhivel">
@@ -152,7 +121,7 @@
 </div>
 
 <script src="/assets/scanner.js?v=3"></script>
-<script src="/assets/planograma.js?v=12"></script>
+<script src="/assets/planograma.js?v=13"></script>
 <script>
 (function () {
     /*
@@ -258,14 +227,6 @@
         if (document.hidden) { leitor.pausar(); } else { leitor.retomar(); }
     });
 
-    // A camera so abre depois que o PDV foi escolhido: bipar antes da escolha
-    // nao teria onde procurar. Trocar de PDV pausa o leitor; escolher retoma.
-    tela.addEventListener('planograma:trocar', () => { if (leitor) leitor.pausar(); });
-    tela.addEventListener('planograma:pdv', () => {
-        if (leitor) { leitor.retomar(); return; }
-        abrirSozinha();
-    });
-
     let tentouAbrir = false;
     async function abrirSozinha() {
         if (tentouAbrir || !querAutomatico()) return;
@@ -275,8 +236,8 @@
         if (estadoPerm === 'granted' || jaAbriuNestaSessao()) { ligar(true); return; }
         espera.textContent = 'Toque em "Ligar câmera"';
     }
-    // Chegou de um link com o PDV no endereco: o planograma.js ja escolheu.
-    if (tela.dataset.pdvEscolhido) abrirSozinha();
+    // Sem pergunta antes: a camera ja abre com a tela.
+    abrirSozinha();
 })();
 </script>
 

@@ -626,9 +626,9 @@ function abas_loja(string $atual): string
         '/margens'    => 'Margens',
         '/vendas'     => 'Vendas',
         '/metas'      => 'Metas',
-    ], $atual, ['/planograma' => ' data-pedir-pdv'], icones_loja());
+    ], $atual, [], icones_loja());
     $nav = str_replace('<nav class="abas abas-icones"', '<nav class="abas abas-icones abas-4"', $nav);
-    return $nav . conta_aviso_loja() . folha_pedir_pdv();
+    return $nav . conta_aviso_loja();
 }
 
 /** Os icones das abas da Loja (app/ui.php). */
@@ -673,54 +673,6 @@ function conta_aviso_loja(): string
              . 'o último ano de vendas e pode levar alguns puxões.</div>';
     }
     return '';
-}
-
-/**
- * A pergunta que o botao Repor faz antes de abrir a tela: para qual ponto de
- * venda vai a mercadoria. Repor abria no PDV da ultima vez e trocar dependia de
- * lembrar do filtro — esquecer era mudar preco no container errado.
- *
- * Cada PDV e um link para /planograma?pdv=ID, que ja abre nele. O toque no
- * botao (pedir-pdv.js) abre esta folha em vez de navegar; sem JS, ou sem PDV
- * no banco, o link segue normal e a propria tela pergunta.
- */
-function folha_pedir_pdv(): string
-{
-    static $feita = false;
-    if ($feita) {
-        return '';
-    }
-    $feita = true;
-
-    try {
-        $pdvs = planograma_pdvs();
-    } catch (Throwable $e) {
-        return '';
-    }
-    if (!$pdvs) {
-        return '';
-    }
-
-    $itens = '';
-    foreach ($pdvs as $p) {
-        $nome = e($p['nome']);
-        if ((int) ($p['planograma_id'] ?? 0) === 0) {
-            $itens .= '<li class="desligado"><div class="escolher-pdv-item">'
-                    . '<div class="linha-topo"><span class="forte">' . $nome . '</span>'
-                    . '<span class="valor">sem planograma</span></div></div></li>';
-            continue;
-        }
-        $itens .= '<li><a href="/planograma?pdv=' . (int) $p['id'] . '" data-pdv="' . (int) $p['id'] . '">'
-                . '<div class="linha-topo"><span class="forte">' . $nome . '</span><span class="valor">›</span></div>'
-                . '<div class="linha-baixo" hidden><span>da última vez</span></div></a></li>';
-    }
-
-    return '<dialog class="folha-pdv" id="folha-pdv" aria-labelledby="folha-pdv-titulo">'
-         . '<div class="folha-pdv-miolo">'
-         . '<h2 id="folha-pdv-titulo" tabindex="-1">Qual ponto de venda você vai abastecer?</h2>'
-         . '<ul class="lista escolher-pdv">' . $itens . '</ul>'
-         . '<form method="dialog"><button class="botao botao-alt">Cancelar</button></form>'
-         . '</div></dialog>';
 }
 
 /**

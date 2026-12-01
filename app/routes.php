@@ -493,14 +493,17 @@ function rota_planograma(array $u): void
     // Painel fora do ar nao pode deixar a tela em branco: os PDVs do espelho
     // ja servem, e o planograma guardado do ultimo sync costuma ser o mesmo.
     $erro = null;
+    $vivos = null;
     try {
-        planograma_sincronizar_pdvs();
+        $vivos = planograma_sincronizar_pdvs();
     } catch (TouchPayErro $e) {
         $erro = $e->getMessage();
     }
 
+    // "Todos" no fim da ficha marca o que esta nesta lista: PDV que sumiu do
+    // painel ficaria marcado e daria 404 na gravacao.
     ver('planograma', [
-        'pdvs' => planograma_pdvs(),
+        'pdvs' => repor_pdvs_vivos(planograma_pdvs(), $vivos),
         'erro' => $erro,
         'log'  => planograma_log_recente(10),
     ], 'Repor');
