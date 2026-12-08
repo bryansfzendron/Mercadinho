@@ -268,5 +268,25 @@ checar('a lista e pedida igual ao painel', tp_promocoes_url(1),
     . '&search=&startDate=&endDate=&discountType=&timezoneOffset=180');
 checar('so a pagina muda', str_contains(tp_promocoes_url(3), 'page=3&pageSize=10&'), true);
 
+// --------------------------------------------- filtro por mercadinho
+$sug = [['item' => ['pdv_id' => 1]], ['item' => ['pdv_id' => 1]], ['item' => ['pdv_id' => 2]]];
+$ret = [['item' => ['pdv_id' => 2]]];
+checar('contagem por mercadinho', promocoes_contagem_por_pdv($sug, $ret), [
+    1 => ['sugeridas' => 2, 'retirar' => 0],
+    2 => ['sugeridas' => 1, 'retirar' => 1],
+]);
+$pdv_item = static fn ($a) => (int) $a['item']['pdv_id'];
+checar('0 e todos', count(promocoes_do_pdv($sug, 0, $pdv_item)), 3);
+checar('so os do mercadinho 1', count(promocoes_do_pdv($sug, 1, $pdv_item)), 2);
+checar('mercadinho sem nada', promocoes_do_pdv($sug, 9, $pdv_item), []);
+$tp = [['pdv_id' => 1], ['pdv_id' => null], ['pdv_id' => 2], ['pdv_id' => 0]];
+checar('promocao para todos os PDVs aparece em qualquer filtro',
+    promocoes_do_pdv($tp, 2, static fn ($l) => $l['pdv_id']), [['pdv_id' => null], ['pdv_id' => 2]]);
+checar('rotulo com trabalho', promocoes_rotulo_pdv('Centro', ['sugeridas' => 5, 'retirar' => 1]),
+    'Centro · 5 pedem promoção · 1 vencido');
+checar('rotulo no singular', promocoes_rotulo_pdv('Centro', ['sugeridas' => 1, 'retirar' => 0]),
+    'Centro · 1 pede promoção');
+checar('rotulo sem nada', promocoes_rotulo_pdv('Centro', []), 'Centro · nada pendente');
+
 printf("\n%d passaram, %d falharam\n", $ok, $falhou);
 exit($falhou > 0 ? 1 : 0);

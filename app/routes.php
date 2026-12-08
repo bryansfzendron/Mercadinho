@@ -885,23 +885,42 @@ function rota_promocoes(array $u): void
         $valendo = array_values(array_filter($todas, static fn ($l) => $l['valido'] && $l['fim'] >= $hoje));
         usort($valendo, static fn ($a, $b) => [$a['fim'], $a['produto']] <=> [$b['fim'], $b['produto']]);
         $limite = date('Y-m-d', strtotime('-30 days'));
-        $encerradas = array_slice(array_values(array_filter($todas,
-            static fn ($l) => ($l['fim'] < $hoje || !$l['valido']) && $l['fim'] >= $limite)), 0, 15);
+        // O corte em 15 fica para depois do filtro por mercadinho, abaixo.
+        $encerradas = array_values(array_filter($todas,
+            static fn ($l) => ($l['fim'] < $hoje || !$l['valido']) && $l['fim'] >= $limite));
     }
 
     $busca = trim((string) ($_GET['q'] ?? ''));
 
+    // O filtro por mercadinho fica lembrado na sessao: abrir um item e voltar
+    // pela aba nao pode cair de novo em "todos". ?pdv=0 volta para todos.
+    iniciar_sessao();
+    $pdvs   = loja_resumo();
+    $pdv_id = (int) ($_GET['pdv'] ?? ($_SESSION['promocoes_pdv'] ?? 0));
+    if (!in_array($pdv_id, array_map('intval', array_column($pdvs, 'id')), true)) {
+        $pdv_id = 0;
+    }
+    $_SESSION['promocoes_pdv'] = $pdv_id;
+    // A contagem e de antes do filtro: e ela que diz qual mercadinho escolher.
+    $contagem = promocoes_contagem_por_pdv($lista['sugeridas'], $lista['retirar']);
+
+    $da_linha = static fn (array $l): ?int => isset($l['pdv_id']) ? (int) $l['pdv_id'] : null;
+    $locais   = $tp !== null ? promocoes_locais(20, true) : promocoes_locais();
+
     ver('promocoes', [
         'busca'      => $busca,
-        'achados'    => promocoes_buscar($busca),
-        'sugeridas'  => $lista['sugeridas'],
-        'retirar'    => $lista['retirar'],
+        'pdvs'       => $pdvs,
+        'pdv_id'     => $pdv_id,
+        'contagem'   => $contagem,
+        'achados'    => promocoes_buscar($busca, 40, $pdv_id),
+        'sugeridas'  => promocoes_do_pdv($lista['sugeridas'], $pdv_id, static fn ($a) => (int) $a['item']['pdv_id']),
+        'retirar'    => promocoes_do_pdv($lista['retirar'], $pdv_id, static fn ($a) => (int) $a['item']['pdv_id']),
         'tp_ok'      => $tp !== null,
-        'valendo'    => $valendo,
-        'encerradas' => $encerradas,
+        'valendo'    => promocoes_do_pdv($valendo, $pdv_id, $da_linha),
+        'encerradas' => array_slice(promocoes_do_pdv($encerradas, $pdv_id, $da_linha), 0, 15),
         // Com o painel respondendo, a lista de la ja mostra o que deu certo;
         // daqui so falta o que ele recusou. Fora do ar, o diario inteiro.
-        'locais'     => $tp !== null ? promocoes_locais(20, true) : promocoes_locais(),
+        'locais'     => promocoes_do_pdv($locais, $pdv_id, $da_linha),
     ], 'Promoções');
 }
 

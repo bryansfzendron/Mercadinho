@@ -766,6 +766,9 @@ function promocoes_enriquecer(array $linhas): array
     foreach ($linhas as &$l) {
         $item = $itens[$l['pdv_externo'] . ':' . $l['produto_externo']] ?? null;
         $l['pdv']       = $pdvs[$l['pdv_externo']]['nome'] ?? ($l['pdv_nome'] ?: ('PDV ' . $l['pdv_externo']));
+        // PDV 0 e a promocao "para todos": null vale em qualquer filtro. PDV
+        // que o app nao conhece vira 0, que nenhum filtro escolhe.
+        $l['pdv_id']    = (int) $l['pdv_externo'] === 0 ? null : (int) ($pdvs[$l['pdv_externo']]['id'] ?? 0);
         $l['url']       = $item ? promocao_url((int) ($pdvs[(int) $item['pdv_externo']]['id'] ?? 0), $l['produto_externo']) : null;
         $l['validade']  = $item['validade'] ?? null;
         // O preco do planograma e o que o caixa cobra; o "padrao" do
@@ -939,7 +942,7 @@ function promocoes_locais(int $limite = 60, bool $so_recusadas = false): array
  * O pedaco vale em qualquer parte do codigo ("7891" acha 7891000315507), e o
  * % e o _ que a pessoa digitar sao letra, nao curinga.
  */
-function promocoes_buscar(string $busca, int $limite = 40): array
+function promocoes_buscar(string $busca, int $limite = 40, int $pdv_id = 0): array
 {
     $busca = trim($busca);
     if ($busca === '') {
@@ -952,6 +955,7 @@ function promocoes_buscar(string $busca, int $limite = 40): array
            JOIN loja_pdvs p ON p.id = li.pdv_id
           WHERE p.ativo = 1 AND p.unificado_para IS NULL AND ' . conta_sql('p.conta_id') . '
             AND (li.descricao LIKE ? OR li.ean LIKE ? OR li.codigo LIKE ?)
+            ' . ($pdv_id > 0 ? 'AND p.id = ' . $pdv_id : '') . '
        ORDER BY li.descricao, p.nome
           LIMIT ' . max(1, min(200, $limite)),
         [$curinga, $curinga, $curinga]
@@ -996,4 +1000,53 @@ function promocoes_sugeridas(int $usuario_id): array
         }
     }
     return ['sugeridas' => $sugeridas, 'retirar' => $retirar];
+}
+
+/**
+ * Quanto trabalho cada mercadinho tem na aba: itens pedindo promocao e
+ * vencidos na prateleira. E o que o filtro da aba mostra ao lado do nome.
+ *
+ * @return array<int, array{sugeridas:int, retirar:int}> por loja_pdvs.id
+ */
+function promocoes_contagem_por_pdv(array $sugeridas, array $retirar): array
+{
+    $conta = [];
+    foreach (['sugeridas' => $sugeridas, 'retirar' => $retirar] as $tipo => $lista) {
+        foreach ($lista as $a) {
+            $id = (int) ($a['item']['pdv_id'] ?? 0);
+            $conta[$id] ??= ['sugeridas' => 0, 'retirar' => 0];
+            $conta[$id][$tipo]++;
+        }
+    }
+    return $conta;
+}
+
+/**
+ * So as linhas de um mercadinho (0 = todos). $pdv_de diz o loja_pdvs.id de
+ * cada linha; null e promocao para todos os PDVs, que vale em qualquer filtro.
+ *
+ * @param callable(array):?int $pdv_de
+ */
+function promocoes_do_pdv(array $linhas, int $pdv_id, callable $pdv_de): array
+{
+    if ($pdv_id <= 0) {
+        return $linhas;
+    }
+    return array_values(array_filter($linhas, static function (array $l) use ($pdv_id, $pdv_de): bool {
+        $id = $pdv_de($l);
+        return $id === null || $id === $pdv_id;
+    }));
+}
+
+/** O rotulo do mercadinho no filtro: "Centro · 5 pedem promoção · 2 vencidos". */
+function promocoes_rotulo_pdv(string $nome, array $conta): string
+{
+    $partes = [];
+    if (($conta['sugeridas'] ?? 0) > 0) {
+        $partes[] = $conta['sugeridas'] . ($conta['sugeridas'] === 1 ? ' pede promoção' : ' pedem promoção');
+    }
+    if (($conta['retirar'] ?? 0) > 0) {
+        $partes[] = $conta['retirar'] . ($conta['retirar'] === 1 ? ' vencido' : ' vencidos');
+    }
+    return $nome . ' · ' . ($partes ? implode(' · ', $partes) : 'nada pendente');
 }

@@ -14,15 +14,37 @@
  * @var array $valendo    promocoes do TouchPay no ar ou agendadas
  * @var array $encerradas do TouchPay, ultimos 30 dias
  * @var array $locais     recusadas (painel no ar) ou o diario inteiro (fora)
+ * @var array $pdvs       mercadinhos ligados, para o filtro
+ * @var int   $pdv_id     o mercadinho escolhido; 0 = todos
+ * @var array $contagem   por mercadinho: quantos pedem promocao e quantos venceram
  */
 $hoje = date('Y-m-d');
 ?>
 <?= titulo_loja() ?>
 <?= abas_loja('/promocoes') ?>
 
+<?php if (count($pdvs) > 1):
+    // Cada opcao ja diz quanto trabalho tem ali: e para isso que o filtro
+    // existe, saber qual mercadinho precisa de promocao.
+    $opcoes = [0 => 'Todos os mercadinhos'];
+    foreach ($pdvs as $p) {
+        $opcoes[(int) $p['id']] = promocoes_rotulo_pdv((string) $p['nome'], $contagem[(int) $p['id']] ?? []);
+    }
+?>
+    <div class="cartao filtros-cartao">
+        <form method="get" action="/promocoes">
+            <?php if ($busca !== ''): ?><input type="hidden" name="q" value="<?= e($busca) ?>"><?php endif; ?>
+            <div class="vf-linha">
+                <?= campo_escolha('pdv', 'pdv', $opcoes, (string) $pdv_id, 'Mercadinho') ?>
+            </div>
+        </form>
+    </div>
+<?php endif; ?>
+
 <div class="cartao">
     <?= cartao_cabeca('busca', 'Fazer promoção de um produto', 'Pelo nome ou por um pedaço do código') ?>
     <form method="get" action="/promocoes">
+        <input type="hidden" name="pdv" value="<?= (int) $pdv_id ?>">
         <?= filtro_busca('q', $busca, 'Nome ou código', 'Buscar') ?>
     </form>
     <?php if ($busca !== ''): ?>
