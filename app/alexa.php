@@ -787,6 +787,12 @@ function rota_alexa(): void
     if (!is_array($pedido)) {
         json_resposta(['erro' => 'corpo invalido'], 400);
     }
+    // Uma linha por pedido: a hospedagem nao guarda log de acesso, e sem isso
+    // nao da para saber se a Alexa (ou a Alexa+) chegou a chamar a skill.
+    error_log('[mercadinho] alexa pedido: ' . ($pedido['request']['type'] ?? '?')
+        . ' ' . ($pedido['request']['intent']['name'] ?? '')
+        . ' ' . ($pedido['request']['reason'] ?? '')
+        . ' ' . json_encode($pedido['request']['error'] ?? null));
     $cabecalhos = array_change_key_case(function_exists('getallheaders') ? (getallheaders() ?: []) : [], CASE_LOWER);
     // Sem getallheaders (FastCGI antigo), os cabecalhos vem em $_SERVER.
     $cabecalhos += [
