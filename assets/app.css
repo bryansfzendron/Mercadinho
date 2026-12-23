@@ -1704,7 +1704,15 @@ form.enviando { opacity: .6; pointer-events: none; transition: opacity .15s ease
 .lj-item { display: flex; align-items: center; gap: .7rem; }
 .lj-item img { width: 44px; height: 44px; object-fit: contain; border-radius: 8px; background: #fff; flex: none; }
 .lj-nome { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.lj-item input[type="number"] { width: 4.2rem; margin: 0; text-align: center; flex: none; }
+.lj-qtd { display: flex; align-items: center; gap: .35rem; flex: none; }
+.lj-qtd button { width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 1px solid var(--vidro-borda);
+                 background: var(--tinta-marca); color: var(--marca); font-size: 1.4rem; line-height: 1;
+                 cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.lj-qtd .lj-mais { background: var(--marca-forte); color: var(--sobre-marca); }
+.lj-qtd button:active { transform: scale(.92); }
+.lj-n { min-width: 1.4rem; text-align: center; font-weight: 600; }
+.lj-qtd.lj-zero .lj-menos, .lj-qtd.lj-zero .lj-n { display: none; }
+.lj-fim .botao:disabled { opacity: .45; }
 .lj-item .lj-inline .botao { width: auto; padding: .5rem .9rem; font-size: .95rem; }
 .lj-fim { position: sticky; bottom: calc(.5rem + env(safe-area-inset-bottom)); display: grid; gap: .5rem;
           padding: .7rem; border-radius: var(--raio); background: var(--vidro); border: 1px solid var(--vidro-borda);

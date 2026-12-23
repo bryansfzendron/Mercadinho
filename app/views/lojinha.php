@@ -13,7 +13,7 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
     <h1>Lojinha</h1>
     <form method="post" action="/empresa/cadastro" class="cartao">
         <?= csrf_campo() ?>
-        <p>Primeira vez por aqui? Diga quem é você. O celular fica lembrado.</p>
+        <p>Diga quem é você. Depois disso o celular fica lembrado.</p>
         <label>Seu nome
             <input name="nome" required maxlength="120" autocomplete="name" autofocus>
         </label>
@@ -21,7 +21,7 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
             <input name="whatsapp" type="tel" required inputmode="tel" autocomplete="tel" placeholder="(11) 91234-5678">
         </label>
         <button class="botao" type="submit">Entrar</button>
-        <p class="ajuda">Já tem cadastro e trocou de celular? Peça o seu link ao dono da lojinha.</p>
+        <p class="ajuda">Trocou de celular? É só digitar o mesmo nome e WhatsApp de antes.</p>
     </form>
 
 <?php elseif ($tela === 'catalogo'): ?>
@@ -42,34 +42,48 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
         <?= csrf_campo() ?>
         <ul class="lista">
             <?php foreach ($itens as $i): ?>
-            <li><label class="linha-cartao lj-item">
+            <li><div class="linha-cartao lj-item">
                 <?php if ($i['imagem']): ?><img src="<?= e($i['imagem']) ?>" alt="" loading="lazy"><?php endif; ?>
                 <span class="lj-nome"><span class="forte"><?= e($i['descricao']) ?></span>
                     <span class="ajuda"><?= moeda($i['preco']) ?></span></span>
-                <input type="number" name="qtd[<?= (int) $i['id'] ?>]" min="0" max="<?= LOJINHA_QTD_MAX ?>"
-                       value="0" inputmode="numeric" data-preco="<?= e($i['preco']) ?>" aria-label="Quantidade">
-            </label></li>
+                <span class="lj-qtd lj-zero">
+                    <button type="button" class="lj-menos" aria-label="Tirar um">−</button>
+                    <span class="lj-n">0</span>
+                    <button type="button" class="lj-mais" aria-label="Adicionar <?= e($i['descricao']) ?>">+</button>
+                    <input type="hidden" name="qtd[<?= (int) $i['id'] ?>]" value="0" data-preco="<?= e($i['preco']) ?>">
+                </span>
+            </div></li>
             <?php endforeach; ?>
         </ul>
         <div class="lj-fim">
-            <p class="lj-total">Total <strong id="lj-total">R$ 0,00</strong></p>
+            <p class="lj-total"><span id="lj-itens">Toque em + para adicionar</span> <strong id="lj-total">R$ 0,00</strong></p>
             <?php if (lojinha_pix_ok()): ?>
-                <button class="botao" type="submit" name="acao" value="pix">Pagar com Pix</button>
+                <button class="botao" type="submit" name="acao" value="pix" disabled>Pagar com Pix</button>
             <?php endif; ?>
             <?php if ($cliente['aprovado']): ?>
-                <button class="botao botao-alt" type="submit" name="acao" value="conta">Anotar na minha conta</button>
+                <button class="botao botao-alt" type="submit" name="acao" value="conta" disabled>Anotar na minha conta</button>
             <?php endif; ?>
         </div>
     </form>
     <script>
     (function () {
-        var f = document.getElementById('lj-form'), t = document.getElementById('lj-total');
-        f.addEventListener('input', function () {
-            var s = 0;
+        var f = document.getElementById('lj-form');
+        f.addEventListener('click', function (ev) {
+            var b = ev.target.closest('.lj-mais, .lj-menos');
+            if (!b) return;
+            var q = b.closest('.lj-qtd'), inp = q.querySelector('input');
+            var n = Math.max(0, Math.min(<?= LOJINHA_QTD_MAX ?>, (parseInt(inp.value, 10) || 0) + (b.classList.contains('lj-mais') ? 1 : -1)));
+            inp.value = n;
+            q.querySelector('.lj-n').textContent = n;
+            q.classList.toggle('lj-zero', n === 0);
+            var s = 0, itens = 0;
             f.querySelectorAll('input[data-preco]').forEach(function (i) {
-                s += (parseInt(i.value, 10) || 0) * parseFloat(i.dataset.preco);
+                var k = parseInt(i.value, 10) || 0;
+                itens += k; s += k * parseFloat(i.dataset.preco);
             });
-            t.textContent = s.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            document.getElementById('lj-total').textContent = s.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            document.getElementById('lj-itens').textContent = itens ? itens + (itens === 1 ? ' item' : ' itens') : 'Toque em + para adicionar';
+            f.querySelectorAll('button[type=submit]').forEach(function (s2) { s2.disabled = !itens; });
         });
     })();
     </script>

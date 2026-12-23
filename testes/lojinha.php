@@ -47,6 +47,12 @@ checar('chave aleatoria', pix_chave_normalizada('aleatoria', '123E4567-E12B-12D1
 checar('chave aleatoria ruim', pix_chave_normalizada('aleatoria', 'abc'), null);
 checar('tipo desconhecido', pix_chave_normalizada('outro', '123'), null);
 
+// Entrar de novo pelo nome
+checar('mesmo nome', lojinha_mesmo_nome('joao', 'João Silva'), true);
+checar('nome completo', lojinha_mesmo_nome('João da Silva', 'Joao Silva'), true);
+checar('outro nome', lojinha_mesmo_nome('Maria', 'João Silva'), false);
+checar('nome vazio', lojinha_mesmo_nome('  ', 'João Silva'), false);
+
 // WhatsApp
 checar('zap com mascara', lojinha_whatsapp('(11) 91234-5678'), '5511912345678');
 checar('zap fixo', lojinha_whatsapp('1133334444'), '551133334444');

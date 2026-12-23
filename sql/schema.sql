@@ -592,12 +592,9 @@ CREATE TABLE IF NOT EXISTS lojinha_clientes (
     whatsapp    VARCHAR(15)  NOT NULL,
     -- Pendente compra so no Pix; aprovado tambem anota na conta.
     aprovado    TINYINT(1)   NOT NULL DEFAULT 0,
-    -- sha256 do token do link pessoal (o token cru fica so no cookie).
-    token_hash  CHAR(64)     NOT NULL,
     criado_em   DATETIME     NOT NULL,
     PRIMARY KEY (id),
-    UNIQUE KEY uq_lojinha_cli_zap (whatsapp),
-    UNIQUE KEY uq_lojinha_cli_token (token_hash)
+    UNIQUE KEY uq_lojinha_cli_zap (whatsapp)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS lojinha_pedidos (
@@ -640,4 +637,17 @@ CREATE TABLE IF NOT EXISTS lojinha_config (
     pix_nome    VARCHAR(25)  NOT NULL,
     pix_cidade  VARCHAR(15)  NOT NULL,
     PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Um por aparelho que entrou na lojinha: sha256 do token (o cru fica so no
+-- cookie). Apagar o cliente apaga os acessos.
+CREATE TABLE IF NOT EXISTS lojinha_acessos (
+    id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    cliente_id  INT UNSIGNED NOT NULL,
+    token_hash  CHAR(64)     NOT NULL,
+    criado_em   DATETIME     NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_lojinha_acesso_token (token_hash),
+    KEY ix_lojinha_acesso_cli (cliente_id),
+    CONSTRAINT fk_lojinha_acesso_cli FOREIGN KEY (cliente_id) REFERENCES lojinha_clientes (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -2022,9 +2022,10 @@ Os produtos que vão para o trabalho, fora do TouchPay (`app/lojinha.php`).
 - **O dono** (`lojinha_dono_id` no config.php) cuida de tudo em **Loja › Lojinha**:
   confirma os Pix no extrato, cobra a conta pelo WhatsApp (mensagem pronta com o Pix do
   total), aprova cadastros, manda o link pessoal e lança produtos e estoque.
-- O link pessoal (`/empresa/entrar/TOKEN`) é a identidade: vale em qualquer navegador e não é
-  de uso único, porque o WhatsApp abre o link para montar a prévia. "Enviar link" gera um
-  novo e derruba o antigo. No banco fica só o sha256.
+- Celular novo: a pessoa digita de novo o nome e o WhatsApp; batendo o número e o primeiro
+  nome, entra na conta dela (entre colegas, é o bastante). Também dá para entrar pelo link
+  que o dono manda (`/empresa/entrar/TOKEN`, não é de uso único porque o WhatsApp abre o link
+  para montar a prévia). Cada aparelho tem o seu acesso em `lojinha_acessos`, só o sha256.
 - Pix estático: ninguém avisa que caiu, por isso o pedido fica *a confirmar* até o dono ver no
   extrato. Para confirmar sozinho, seria preciso uma API de Pix com webhook (Mercado Pago, Efí).
 - Configuração: `lojinha_dono_id` no config.php; a chave Pix, o nome e a cidade na aba

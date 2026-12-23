@@ -121,7 +121,7 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
             </div></li>
         <?php endforeach; ?>
         </ul>
-        <p class="ajuda">“Enviar link” gera um link novo: o antigo para de funcionar.</p>
+        <p class="ajuda">Celular novo? A pessoa entra de novo com o primeiro nome e o WhatsApp. “Enviar link” é para quem preferir entrar pelo link.</p>
     <?php endif; ?>
 
 <?php else: ?>

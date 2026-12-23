@@ -161,7 +161,7 @@ function lojinha_tabelas_ok(): bool
 {
     static $ok = null;
     // A ultima tabela que entrou: existindo ela, existem as outras.
-    return $ok ??= (bool) q1("SHOW TABLES LIKE 'lojinha_config'");
+    return $ok ??= (bool) q1("SHOW TABLES LIKE 'lojinha_acessos'");
 }
 
 /** A chave Pix da aba Pix (tabela lojinha_config, linha unica). */
@@ -199,10 +199,10 @@ function lojinha_wa(string $whatsapp, string $texto): string
 // ---------------------------------------------------------------------
 
 /**
- * O link pessoal e a identidade: abrir em qualquer navegador amarra aquele
- * navegador a pessoa. Nao e de uso unico porque o WhatsApp abre o link para
- * montar a previa, e no iPhone o link aberto dentro do WhatsApp nao passa o
- * cookie para o Safari. No banco so fica o hash.
+ * Cada aparelho que entrou tem o seu token (lojinha_acessos), num cookie de
+ * um ano; no banco so fica o hash. Entra-se de tres jeitos: cadastro, nome +
+ * WhatsApp de quem ja tem cadastro, ou o link que o dono manda. O link nao e
+ * de uso unico porque o WhatsApp abre o link para montar a previa.
  */
 function lojinha_cliente(): ?array
 {
@@ -210,7 +210,15 @@ function lojinha_cliente(): ?array
     if (!is_string($t) || !preg_match('/^[a-f0-9]{32}$/', $t)) {
         return null;
     }
-    return q1('SELECT * FROM lojinha_clientes WHERE token_hash = ?', [hash('sha256', $t)]);
+    return q1('SELECT c.* FROM lojinha_acessos a JOIN lojinha_clientes c ON c.id = a.cliente_id
+               WHERE a.token_hash = ?', [hash('sha256', $t)]);
+}
+
+/** Mesmo primeiro nome, sem caixa nem acento: "joao" entra na conta de "João Silva". */
+function lojinha_mesmo_nome(string $digitado, string $cadastrado): bool
+{
+    $primeiro = static fn (string $s): string => explode(' ', normalizar_texto($s))[0];
+    return $primeiro($digitado) !== '' && $primeiro($digitado) === $primeiro($cadastrado);
 }
 
 function lojinha_lembrar(string $token): void
@@ -224,11 +232,12 @@ function lojinha_lembrar(string $token): void
     ]);
 }
 
-/** Token novo para o cliente (o antigo para de valer). Devolve o token cru. */
+/** Mais um aparelho para o cliente (os outros continuam valendo). Devolve o token cru. */
 function lojinha_novo_token(int $cliente_id): string
 {
     $t = bin2hex(random_bytes(16));
-    exec_sql('UPDATE lojinha_clientes SET token_hash = ? WHERE id = ?', [hash('sha256', $t), $cliente_id]);
+    inserir('lojinha_acessos', ['cliente_id' => $cliente_id, 'token_hash' => hash('sha256', $t),
+        'criado_em' => date('Y-m-d H:i:s')]);
     return $t;
 }
 
@@ -334,7 +343,7 @@ function rota_lojinha(string $rota, string $m): void
     }
 
     if (preg_match('#^/empresa/entrar/([a-f0-9]{32})$#', $rota, $mm)) {
-        if (q1('SELECT id FROM lojinha_clientes WHERE token_hash = ?', [hash('sha256', $mm[1])])) {
+        if (q1('SELECT id FROM lojinha_acessos WHERE token_hash = ?', [hash('sha256', $mm[1])])) {
             lojinha_lembrar($mm[1]);
         } else {
             flash('erro', 'Esse link não vale mais. Peça um novo ao dono da lojinha.');
@@ -350,16 +359,22 @@ function rota_lojinha(string $rota, string $m): void
             flash('erro', 'Confira o nome e o WhatsApp com DDD.');
             redirecionar('/empresa');
         }
-        if (q1('SELECT id FROM lojinha_clientes WHERE whatsapp = ?', [$zap])) {
-            // Nao entrega o acesso de quem ja existe: seria so digitar o numero dos outros.
-            flash('erro', 'Esse WhatsApp já tem cadastro. Peça o seu link ao dono da lojinha.');
+        $existe = q1('SELECT id, nome FROM lojinha_clientes WHERE whatsapp = ?', [$zap]);
+        if ($existe) {
+            // Celular novo de quem ja tem cadastro: o numero e o primeiro nome
+            // bastam. ponytail: entre colegas; quem souber os dois de outra
+            // pessoa anota na conta dela — se acontecer, volta a exigir o link do dono.
+            if (!lojinha_mesmo_nome($nome, $existe['nome'])) {
+                flash('erro', 'Esse WhatsApp já tem cadastro com outro nome. Confira, ou peça o seu link ao dono da lojinha.');
+                redirecionar('/empresa');
+            }
+            lojinha_lembrar(lojinha_novo_token((int) $existe['id']));
             redirecionar('/empresa');
         }
         // ponytail: cadastro sem limite de tentativas; pendente nao anota na conta, entao o abuso e so lixo na lista
-        $t = bin2hex(random_bytes(16));
-        inserir('lojinha_clientes', ['nome' => $nome, 'whatsapp' => $zap, 'aprovado' => 0,
-            'token_hash' => hash('sha256', $t), 'criado_em' => date('Y-m-d H:i:s')]);
-        lojinha_lembrar($t);
+        $id = inserir('lojinha_clientes', ['nome' => $nome, 'whatsapp' => $zap, 'aprovado' => 0,
+            'criado_em' => date('Y-m-d H:i:s')]);
+        lojinha_lembrar(lojinha_novo_token($id));
         redirecionar('/empresa');
     }
 
@@ -563,7 +578,7 @@ function lojinha_admin_acao(string $acao): void
             }
             $existe = q1('SELECT id FROM lojinha_clientes WHERE whatsapp = ?', [$zap]);
             $id = $existe ? (int) $existe['id'] : inserir('lojinha_clientes', ['nome' => $nome, 'whatsapp' => $zap,
-                'aprovado' => 1, 'token_hash' => hash('sha256', random_bytes(16)), 'criado_em' => date('Y-m-d H:i:s')]);
+                'aprovado' => 1, 'criado_em' => date('Y-m-d H:i:s')]);
             if ($existe) {
                 exec_sql('UPDATE lojinha_clientes SET aprovado = 1 WHERE id = ?', [$id]);
             }
