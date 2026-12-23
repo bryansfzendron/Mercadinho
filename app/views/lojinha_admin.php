@@ -155,49 +155,82 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
     <?php if (!$catalogo): ?>
         <p class="ajuda">Tudo do catálogo já está na lojinha.</p>
     <?php else: ?>
+        <?php // O catalogo vai como dados, nao como 1.300 linhas na pagina: o
+              // celular so desenha os ate 30 que batem com o filtro e os marcados. ?>
+        <script type="application/json" id="lj-cat-dados"><?= json_encode(array_map(static fn (array $a): array => [
+            (int) $a['id'], $a['descricao'], normalizar_texto($a['descricao']),
+            $a['preco_venda'] !== null ? number_format((float) $a['preco_venda'], 2, ',', '') : '', (string) $a['imagem'],
+        ], $catalogo), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
         <form method="post" action="/lojinha" id="lj-cat">
             <?= csrf_campo() ?>
             <input type="hidden" name="acao" value="itens_adicionar">
             <input type="hidden" name="volta" value="/lojinha/produtos">
-            <input type="search" id="lj-filtro" placeholder="Filtrar <?= count($catalogo) ?> produtos…" autocomplete="off">
-            <p class="ajuda">Toque no produto para marcar. O preço vem do TouchPay; mude se quiser.</p>
-            <ul class="lista">
-            <?php foreach ($catalogo as $a): $lid = (int) $a['id']; ?>
-                <li data-nome="<?= e(normalizar_texto($a['descricao'])) ?>"><div class="linha-cartao lj-item">
-                    <label class="lj-marcar">
-                        <input type="checkbox" name="add[]" value="<?= $lid ?>">
-                        <?php if ($a['imagem']): ?><img src="<?= e($a['imagem']) ?>" alt="" loading="lazy"><?php endif; ?>
-                        <span class="lj-nome"><span class="forte"><?= e($a['descricao']) ?></span></span>
-                    </label>
-                    <span class="lj-cat-campos">
-                        <input name="cat[<?= $lid ?>][preco]" inputmode="decimal" disabled aria-label="Preço"
-                               value="<?= $a['preco_venda'] !== null ? e(number_format((float) $a['preco_venda'], 2, ',', '')) : '' ?>" placeholder="preço">
-                        <input name="cat[<?= $lid ?>][qtd]" type="number" inputmode="numeric" min="0" disabled aria-label="Quantidade" placeholder="qtd">
-                    </span>
-                </div></li>
-            <?php endforeach; ?>
-            </ul>
+            <h3 id="lj-sel-titulo" hidden>Selecionados</h3>
+            <ul class="lista" id="lj-sel"></ul>
+            <input type="search" id="lj-filtro" placeholder="Buscar entre <?= count($catalogo) ?> produtos…" autocomplete="off">
+            <p class="ajuda" id="lj-dica">Digite parte do nome e toque em + para marcar. O preço vem do TouchPay; mude se quiser.</p>
+            <ul class="lista" id="lj-res"></ul>
             <div class="lj-fim"><button class="botao" type="submit" id="lj-add" disabled>Marque os produtos</button></div>
         </form>
         <script>
         (function () {
-            var f = document.getElementById('lj-cat'), b = document.getElementById('lj-add');
-            f.addEventListener('change', function (ev) {
-                if (ev.target.name !== 'add[]') return;
-                var li = ev.target.closest('li');
-                li.classList.toggle('lj-marcado', ev.target.checked);
-                // Campo desligado nao vai no envio: com 1.300 linhas, so as marcadas contam.
-                li.querySelectorAll('.lj-cat-campos input').forEach(function (i) { i.disabled = !ev.target.checked; });
-                var n = f.querySelectorAll('input[name="add[]"]:checked').length;
-                b.disabled = !n;
-                b.textContent = n ? 'Adicionar ' + n + (n === 1 ? ' produto' : ' produtos') : 'Marque os produtos';
-            });
-            document.getElementById('lj-filtro').addEventListener('input', function () {
-                var q = this.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
-                f.querySelectorAll('li[data-nome]').forEach(function (li) {
-                    li.hidden = q !== '' && li.dataset.nome.indexOf(q) < 0 && !li.classList.contains('lj-marcado');
-                });
-            });
+            var dados = JSON.parse(document.getElementById('lj-cat-dados').textContent);
+            var sel = document.getElementById('lj-sel'), res = document.getElementById('lj-res');
+            var filtro = document.getElementById('lj-filtro'), dica = document.getElementById('lj-dica');
+            var botao = document.getElementById('lj-add'), titulo = document.getElementById('lj-sel-titulo');
+            var marcados = {};
+
+            function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+            function campo(nome, valor, ph, tipo) {
+                var i = el('input'); i.name = nome; i.value = valor; i.placeholder = ph;
+                if (tipo) { i.type = tipo; i.min = '0'; i.inputMode = 'numeric'; } else { i.inputMode = 'decimal'; }
+                i.setAttribute('aria-label', ph); return i;
+            }
+            function linha(p, acao) {
+                var li = el('li'), d = el('div', 'linha-cartao lj-item');
+                if (p[4]) { var im = el('img'); im.src = p[4]; im.alt = ''; im.loading = 'lazy'; d.appendChild(im); }
+                var n = el('span', 'lj-nome'); n.appendChild(el('span', 'forte', p[1]));
+                if (acao === 'marcar' && p[3]) n.appendChild(el('span', 'ajuda', 'R$ ' + p[3]));
+                d.appendChild(n);
+                if (acao === 'tirar') {
+                    var h = el('input'); h.type = 'hidden'; h.name = 'add[]'; h.value = p[0]; d.appendChild(h);
+                    var c = el('span', 'lj-cat-campos');
+                    c.appendChild(campo('cat[' + p[0] + '][preco]', p[3], 'preço'));
+                    c.appendChild(campo('cat[' + p[0] + '][qtd]', '', 'qtd', 'number'));
+                    d.appendChild(c);
+                }
+                var b = el('button', 'lj-btn-' + acao, acao === 'marcar' ? '+' : '×');
+                b.type = 'button'; b.setAttribute('aria-label', (acao === 'marcar' ? 'Marcar ' : 'Desmarcar ') + p[1]);
+                b.onclick = function () { acao === 'marcar' ? marcar(p) : tirar(p[0], li); };
+                d.appendChild(b); li.appendChild(d); return li;
+            }
+            function contar() {
+                var n = Object.keys(marcados).length;
+                botao.disabled = !n; titulo.hidden = !n;
+                botao.textContent = n ? 'Adicionar ' + n + (n === 1 ? ' produto' : ' produtos') : 'Marque os produtos';
+            }
+            function marcar(p) { if (marcados[p[0]]) return; marcados[p[0]] = 1; sel.appendChild(linha(p, 'tirar')); contar(); buscar(); }
+            function tirar(id, li) { delete marcados[id]; li.remove(); contar(); buscar(); }
+            function buscar() {
+                var q = filtro.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+                    .replace(/[^A-Z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+                res.textContent = '';
+                if (!q) { dica.hidden = false; return; }
+                var partes = q.split(' '), achou = 0, total = 0, frag = document.createDocumentFragment();
+                for (var i = 0; i < dados.length; i++) {
+                    var p = dados[i];
+                    if (marcados[p[0]] || !partes.every(function (w) { return p[2].indexOf(w) >= 0; })) continue;
+                    total++;
+                    if (achou < 30) { frag.appendChild(linha(p, 'marcar')); achou++; }
+                }
+                res.appendChild(frag);
+                dica.hidden = false;
+                dica.textContent = total ? (total > 30 ? 'Mostrando 30 de ' + total + ': digite mais para afinar.' : total + (total === 1 ? ' produto.' : ' produtos.')) : 'Nada com esse nome.';
+            }
+            var espera;
+            filtro.addEventListener('input', function () { clearTimeout(espera); espera = setTimeout(buscar, 150); });
+            // Enter no filtro nao envia o formulario.
+            filtro.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') ev.preventDefault(); });
         })();
         </script>
     <?php endif; ?>

@@ -1728,11 +1728,12 @@ form.enviando { opacity: .6; pointer-events: none; transition: opacity .15s ease
 .lj-campos .caixa-marcar { flex: 0 0 auto; }
 .lj-campos .botao { width: auto; padding: .6rem 1rem; font-size: .95rem; }
 .lj-negativo { color: var(--vermelho); }
-.lj-marcar { display: flex; align-items: center; gap: .6rem; flex: 1; min-width: 0; margin: 0; color: inherit; font-size: inherit; cursor: pointer; }
-.lj-marcar input[type="checkbox"] { width: 1.3rem; height: 1.3rem; flex: none; margin: 0; }
+.lj-btn-marcar, .lj-btn-tirar { width: 2.4rem; height: 2.4rem; flex: none; border-radius: 50%; border: 1px solid var(--vidro-borda);
+                 font-size: 1.3rem; line-height: 1; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.lj-btn-marcar { background: var(--marca-forte); color: var(--sobre-marca); }
+.lj-btn-tirar { background: var(--tinta-vermelha); color: var(--vermelho); }
+#lj-sel li { border-color: var(--marca); }
 .lj-cat-campos { display: flex; gap: .3rem; flex: none; }
 .lj-cat-campos input { width: 4.4rem; margin: 0; text-align: right; }
 .lj-cat-campos input[type="number"] { width: 3.4rem; text-align: center; }
-.lj-cat-campos input:disabled { opacity: .45; }
-.lista li.lj-marcado { border-color: var(--marca); }
 #lj-filtro { margin-bottom: .4rem; }
