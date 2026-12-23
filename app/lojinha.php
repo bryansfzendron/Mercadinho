@@ -1,0 +1,553 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Lojinha da empresa: os produtos que voce leva para o trabalho, fora do
+ * TouchPay. Quem compra abre /empresa no celular, escolhe, e paga com Pix
+ * (codigo copia e cola ja com o valor) ou anota na conta. Voce confere e
+ * cobra em /lojinha.
+ *
+ * ponytail: uma lojinha por instalacao — dono, chave Pix, nome e cidade vem
+ * do config.php (lojinha_dono_id, pix_*). Se um socio quiser a dele, as
+ * tabelas ganham conta_id e o /empresa ganha um codigo na URL.
+ *
+ * Pix estatico: o codigo sai daqui, de graca, mas ninguem avisa que caiu.
+ * Por isso o pedido pago fica "a confirmar" ate voce ver no extrato.
+ *
+ * Estados do pedido:
+ *   aberto      anotado na conta da pessoa
+ *   a_confirmar ela disse que pagou o Pix; falta voce ver no extrato
+ *   pago        voce confirmou
+ *   cancelado   desfeito, o estoque voltou
+ */
+
+const LOJINHA_COOKIE = 'lojinha';
+const LOJINHA_QTD_MAX = 50;
+
+// ---------------------------------------------------------------------
+// Puras (testes/lojinha.php)
+// ---------------------------------------------------------------------
+
+/** CRC16-CCITT-FALSE, o que o Pix usa no campo 63. */
+function pix_crc16(string $s): string
+{
+    $crc = 0xFFFF;
+    $n = strlen($s);
+    for ($i = 0; $i < $n; $i++) {
+        $crc ^= ord($s[$i]) << 8;
+        for ($b = 0; $b < 8; $b++) {
+            $crc = ($crc & 0x8000) ? (($crc << 1) ^ 0x1021) : ($crc << 1);
+            $crc &= 0xFFFF;
+        }
+    }
+    return sprintf('%04X', $crc);
+}
+
+/** Nome e cidade do recebedor: o tamanho do campo conta bytes, acento quebra o codigo. */
+function pix_ascii(string $s, int $max): string
+{
+    $de   = ['Á','À','Â','Ã','Ä','É','È','Ê','Ë','Í','Ì','Î','Ï','Ó','Ò','Ô','Õ','Ö','Ú','Ù','Û','Ü','Ç','Ñ',
+             'á','à','â','ã','ä','é','è','ê','ë','í','ì','î','ï','ó','ò','ô','õ','ö','ú','ù','û','ü','ç','ñ'];
+    $para = ['A','A','A','A','A','E','E','E','E','I','I','I','I','O','O','O','O','O','U','U','U','U','C','N',
+             'a','a','a','a','a','e','e','e','e','i','i','i','i','o','o','o','o','o','u','u','u','u','c','n'];
+    $s = preg_replace('/[^A-Za-z0-9 ]+/', '', str_replace($de, $para, $s)) ?? '';
+    return substr(trim(preg_replace('/\s+/', ' ', $s) ?? ''), 0, $max);
+}
+
+/**
+ * O "Pix copia e cola" (BR Code estatico).
+ *
+ * @param string $chave como o Pix espera: CPF/CNPJ so digitos, e-mail,
+ *                      telefone em +55DDDNUMERO ou a chave aleatoria
+ * @param float  $valor 0 deixa a pessoa digitar o valor
+ * @param string $txid  ate 25 letras/digitos; vazio vira "***"
+ */
+function pix_codigo(string $chave, string $nome, string $cidade, float $valor, string $txid = ''): string
+{
+    $campo = static fn (string $id, string $v): string => $id . sprintf('%02d', strlen($v)) . $v;
+    $txid = substr(preg_replace('/[^A-Za-z0-9]/', '', $txid) ?? '', 0, 25);
+
+    $p = $campo('00', '01')
+       . $campo('26', $campo('00', 'br.gov.bcb.pix') . $campo('01', trim($chave)))
+       . $campo('52', '0000')
+       . $campo('53', '986')
+       . ($valor > 0 ? $campo('54', number_format($valor, 2, '.', '')) : '')
+       . $campo('58', 'BR')
+       . $campo('59', pix_ascii($nome, 25))
+       . $campo('60', pix_ascii($cidade, 15))
+       . $campo('62', $campo('05', $txid !== '' ? $txid : '***'))
+       . '6304';
+    return $p . pix_crc16($p);
+}
+
+/** WhatsApp como o wa.me quer: 55 + DDD + numero. Null se nao parece telefone. */
+function lojinha_whatsapp(string $s): ?string
+{
+    $d = so_digitos($s);
+    if (strlen($d) === 10 || strlen($d) === 11) {
+        $d = '55' . $d;
+    }
+    return preg_match('/^55\d{10,11}$/', $d) ? $d : null;
+}
+
+/**
+ * As quantidades que vieram do formulario (item_id => qtd), so as validas.
+ *
+ * @return array<int,int>
+ */
+function lojinha_qtds(mixed $bruto): array
+{
+    $ok = [];
+    foreach (is_array($bruto) ? $bruto : [] as $id => $q) {
+        $id = (int) $id;
+        $q = filter_var($q, FILTER_VALIDATE_INT);
+        if ($id > 0 && is_int($q) && $q >= 1 && $q <= LOJINHA_QTD_MAX) {
+            $ok[$id] = $q;
+        }
+    }
+    return $ok;
+}
+
+/** Um txid novo para o codigo Pix: ajuda a achar o pagamento no extrato. */
+function lojinha_txid(string $prefixo): string
+{
+    return substr($prefixo . strtoupper(bin2hex(random_bytes(6))), 0, 25);
+}
+
+// ---------------------------------------------------------------------
+// Configuracao e acesso
+// ---------------------------------------------------------------------
+
+function lojinha_e_dono(array $u): bool
+{
+    $dono = (int) cfg('lojinha_dono_id', 0);
+    return $dono > 0 && (int) $u['id'] === $dono;
+}
+
+/** A aba Lojinha so aparece para o dono. */
+function lojinha_menu(): bool
+{
+    $u = usuario_atual();
+    return $u !== null && lojinha_e_dono($u);
+}
+
+function lojinha_tabelas_ok(): bool
+{
+    static $ok = null;
+    return $ok ??= (bool) q1("SHOW TABLES LIKE 'lojinha_pedidos'");
+}
+
+function lojinha_pix_ok(): bool
+{
+    return trim((string) cfg('pix_chave', '')) !== '';
+}
+
+function lojinha_pix(float $valor, string $txid): string
+{
+    return pix_codigo((string) cfg('pix_chave', ''), (string) cfg('pix_nome', ''),
+        (string) cfg('pix_cidade', ''), $valor, $txid);
+}
+
+/** Endereco completo, para o que sai pelo WhatsApp. */
+function lojinha_url(string $caminho): string
+{
+    $base = rtrim((string) cfg('base_url', ''), '/');
+    return ($base !== '' ? $base : 'https://' . ($_SERVER['HTTP_HOST'] ?? '')) . $caminho;
+}
+
+function lojinha_wa(string $whatsapp, string $texto): string
+{
+    return 'https://wa.me/' . $whatsapp . '?text=' . rawurlencode($texto);
+}
+
+// ---------------------------------------------------------------------
+// Quem esta comprando
+// ---------------------------------------------------------------------
+
+/**
+ * O link pessoal e a identidade: abrir em qualquer navegador amarra aquele
+ * navegador a pessoa. Nao e de uso unico porque o WhatsApp abre o link para
+ * montar a previa, e no iPhone o link aberto dentro do WhatsApp nao passa o
+ * cookie para o Safari. No banco so fica o hash.
+ */
+function lojinha_cliente(): ?array
+{
+    $t = $_COOKIE[LOJINHA_COOKIE] ?? '';
+    if (!is_string($t) || !preg_match('/^[a-f0-9]{32}$/', $t)) {
+        return null;
+    }
+    return q1('SELECT * FROM lojinha_clientes WHERE token_hash = ?', [hash('sha256', $t)]);
+}
+
+function lojinha_lembrar(string $token): void
+{
+    setcookie(LOJINHA_COOKIE, $token, [
+        'expires'  => time() + 60 * 60 * 24 * 365,
+        'path'     => '/empresa',
+        'secure'   => true,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
+/** Token novo para o cliente (o antigo para de valer). Devolve o token cru. */
+function lojinha_novo_token(int $cliente_id): string
+{
+    $t = bin2hex(random_bytes(16));
+    exec_sql('UPDATE lojinha_clientes SET token_hash = ? WHERE id = ?', [hash('sha256', $t), $cliente_id]);
+    return $t;
+}
+
+// ---------------------------------------------------------------------
+// Pedidos
+// ---------------------------------------------------------------------
+
+/**
+ * O carrinho com preco e nome do banco, nunca do formulario.
+ *
+ * @param array<int,int> $qtds
+ * @return array{itens: list<array>, total: float}
+ */
+function lojinha_carrinho(array $qtds): array
+{
+    if (!$qtds) {
+        return ['itens' => [], 'total' => 0.0];
+    }
+    $ids = array_keys($qtds);
+    $linhas = q('SELECT id, descricao, preco FROM lojinha_itens WHERE ativo = 1 AND id IN ('
+        . implode(',', array_fill(0, count($ids), '?')) . ') ORDER BY descricao', $ids);
+    $itens = [];
+    $total = 0.0;
+    foreach ($linhas as $l) {
+        $q = $qtds[(int) $l['id']];
+        $itens[] = ['id' => (int) $l['id'], 'descricao' => $l['descricao'], 'preco' => (float) $l['preco'], 'qtd' => $q];
+        $total += $q * (float) $l['preco'];
+    }
+    return ['itens' => $itens, 'total' => round($total, 2)];
+}
+
+/**
+ * Grava o pedido e tira do estoque. Estoque pode ficar negativo: a pessoa ja
+ * esta com o produto na mao, e o negativo avisa que e hora de recontar.
+ */
+function lojinha_criar_pedido(int $cliente_id, string $forma, string $status, array $carrinho, ?string $txid = null): int
+{
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $id = inserir('lojinha_pedidos', [
+            'cliente_id' => $cliente_id,
+            'forma'      => $forma,
+            'status'     => $status,
+            'total'      => $carrinho['total'],
+            'txid'       => $txid,
+            'criado_em'  => date('Y-m-d H:i:s'),
+        ]);
+        foreach ($carrinho['itens'] as $i) {
+            inserir('lojinha_pedido_itens', [
+                'pedido_id' => $id, 'item_id' => $i['id'], 'descricao' => $i['descricao'],
+                'qtd' => $i['qtd'], 'preco' => $i['preco'],
+            ]);
+            exec_sql('UPDATE lojinha_itens SET estoque = estoque - ? WHERE id = ?', [$i['qtd'], $i['id']]);
+        }
+        $pdo->commit();
+        return $id;
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+}
+
+function lojinha_cancelar(int $pedido_id): void
+{
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $n = exec_sql("UPDATE lojinha_pedidos SET status = 'cancelado' WHERE id = ? AND status IN ('aberto','a_confirmar')", [$pedido_id]);
+        if ($n) {
+            exec_sql('UPDATE lojinha_itens li JOIN lojinha_pedido_itens pi ON pi.item_id = li.id
+                      SET li.estoque = li.estoque + pi.qtd WHERE pi.pedido_id = ?', [$pedido_id]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+}
+
+/** Os itens de varios pedidos, agrupados: pedido_id => "2x Coca, 1x Bis". */
+function lojinha_resumo_itens(array $pedido_ids): array
+{
+    if (!$pedido_ids) {
+        return [];
+    }
+    $r = [];
+    foreach (q('SELECT pedido_id, qtd, descricao FROM lojinha_pedido_itens WHERE pedido_id IN ('
+        . implode(',', array_map('intval', $pedido_ids)) . ') ORDER BY id') as $l) {
+        $r[(int) $l['pedido_id']][] = (int) $l['qtd'] . 'x ' . $l['descricao'];
+    }
+    return array_map(static fn (array $v): string => implode(', ', $v), $r);
+}
+
+// ---------------------------------------------------------------------
+// Rotas publicas: /empresa (quem compra)
+// ---------------------------------------------------------------------
+
+function rota_lojinha(string $rota, string $m): void
+{
+    if (!lojinha_tabelas_ok()) {
+        ver('lojinha', ['tela' => 'fechada'], 'Lojinha');
+    }
+
+    if (preg_match('#^/empresa/entrar/([a-f0-9]{32})$#', $rota, $mm)) {
+        if (q1('SELECT id FROM lojinha_clientes WHERE token_hash = ?', [hash('sha256', $mm[1])])) {
+            lojinha_lembrar($mm[1]);
+        } else {
+            flash('erro', 'Esse link não vale mais. Peça um novo ao dono da lojinha.');
+        }
+        redirecionar('/empresa');
+    }
+
+    if ($rota === '/empresa/cadastro' && $m === 'POST') {
+        exigir_csrf();
+        $nome = trim((string) ($_POST['nome'] ?? ''));
+        $zap = lojinha_whatsapp((string) ($_POST['whatsapp'] ?? ''));
+        if (mb_strlen($nome) < 2 || mb_strlen($nome) > 120 || !$zap) {
+            flash('erro', 'Confira o nome e o WhatsApp com DDD.');
+            redirecionar('/empresa');
+        }
+        if (q1('SELECT id FROM lojinha_clientes WHERE whatsapp = ?', [$zap])) {
+            // Nao entrega o acesso de quem ja existe: seria so digitar o numero dos outros.
+            flash('erro', 'Esse WhatsApp já tem cadastro. Peça o seu link ao dono da lojinha.');
+            redirecionar('/empresa');
+        }
+        // ponytail: cadastro sem limite de tentativas; pendente nao anota na conta, entao o abuso e so lixo na lista
+        $t = bin2hex(random_bytes(16));
+        inserir('lojinha_clientes', ['nome' => $nome, 'whatsapp' => $zap, 'aprovado' => 0,
+            'token_hash' => hash('sha256', $t), 'criado_em' => date('Y-m-d H:i:s')]);
+        lojinha_lembrar($t);
+        redirecionar('/empresa');
+    }
+
+    $c = lojinha_cliente();
+    if (!$c) {
+        ver('lojinha', ['tela' => 'cadastro'], 'Lojinha');
+    }
+    $cid = (int) $c['id'];
+
+    if ($rota === '/empresa' && $m === 'GET') {
+        ver('lojinha', [
+            'tela'    => 'catalogo',
+            'cliente' => $c,
+            'itens'   => q('SELECT id, descricao, imagem, preco FROM lojinha_itens WHERE ativo = 1 ORDER BY descricao'),
+            'devendo' => (float) qv("SELECT COALESCE(SUM(total),0) FROM lojinha_pedidos WHERE cliente_id = ? AND status = 'aberto'", [$cid]),
+        ], 'Lojinha');
+    }
+
+    if ($rota === '/empresa/pedido' && $m === 'POST') {
+        exigir_csrf();
+        $car = lojinha_carrinho(lojinha_qtds($_POST['qtd'] ?? []));
+        if (!$car['itens']) {
+            flash('erro', 'Escolha pelo menos um produto.');
+            redirecionar('/empresa');
+        }
+        if (($_POST['acao'] ?? '') === 'conta') {
+            if (!$c['aprovado']) {
+                flash('erro', 'Seu cadastro ainda não foi aprovado: por enquanto, só no Pix.');
+                redirecionar('/empresa');
+            }
+            lojinha_criar_pedido($cid, 'conta', 'aberto', $car);
+            flash('ok', 'Anotado na sua conta: ' . moeda($car['total']) . '.');
+            redirecionar('/empresa');
+        }
+        if (!lojinha_pix_ok()) {
+            flash('erro', 'O Pix ainda não está configurado.');
+            redirecionar('/empresa');
+        }
+        // O pedido so nasce no "Ja paguei": tela de Pix abandonada nao deixa lixo.
+        $txid = lojinha_txid('L');
+        ver('lojinha', ['tela' => 'pix', 'cliente' => $c, 'carrinho' => $car, 'txid' => $txid,
+            'codigo' => lojinha_pix($car['total'], $txid)], 'Pagar com Pix');
+    }
+
+    if ($rota === '/empresa/pago' && $m === 'POST') {
+        exigir_csrf();
+        $car = lojinha_carrinho(lojinha_qtds($_POST['qtd'] ?? []));
+        if ($car['itens']) {
+            $txid = substr(preg_replace('/[^A-Za-z0-9]/', '', (string) ($_POST['txid'] ?? '')) ?? '', 0, 25);
+            lojinha_criar_pedido($cid, 'pix', 'a_confirmar', $car, $txid ?: null);
+            flash('ok', 'Obrigado! Assim que o Pix aparecer no extrato, o pedido é confirmado.');
+        }
+        redirecionar('/empresa');
+    }
+
+    if ($rota === '/empresa/conta' && $m === 'GET') {
+        $pedidos = q("SELECT id, total, status, forma, criado_em FROM lojinha_pedidos
+                      WHERE cliente_id = ? AND status IN ('aberto','a_confirmar') ORDER BY id DESC", [$cid]);
+        $abertos = array_filter($pedidos, static fn (array $p): bool => $p['status'] === 'aberto');
+        $total = round(array_sum(array_column($abertos, 'total')), 2);
+        $txid = lojinha_txid('C');
+        ver('lojinha', [
+            'tela'    => 'conta',
+            'cliente' => $c,
+            'pedidos' => $pedidos,
+            'resumo'  => lojinha_resumo_itens(array_column($pedidos, 'id')),
+            'total'   => $total,
+            'ate'     => $abertos ? max(array_map('intval', array_column($abertos, 'id'))) : 0,
+            'txid'    => $txid,
+            'codigo'  => $total > 0 && lojinha_pix_ok() ? lojinha_pix($total, $txid) : null,
+        ], 'Minha conta');
+    }
+
+    if ($rota === '/empresa/conta/pago' && $m === 'POST') {
+        exigir_csrf();
+        $txid = substr(preg_replace('/[^A-Za-z0-9]/', '', (string) ($_POST['txid'] ?? '')) ?? '', 0, 25);
+        // So ate o pedido que estava na tela: o que entrou depois continua na conta.
+        exec_sql("UPDATE lojinha_pedidos SET status = 'a_confirmar', txid = ?
+                  WHERE cliente_id = ? AND status = 'aberto' AND id <= ?",
+            [$txid ?: null, $cid, (int) ($_POST['ate'] ?? 0)]);
+        flash('ok', 'Obrigado! Assim que o Pix aparecer no extrato, sua conta é zerada.');
+        redirecionar('/empresa/conta');
+    }
+
+    redirecionar('/empresa');
+}
+
+// ---------------------------------------------------------------------
+// Rotas do dono: /lojinha
+// ---------------------------------------------------------------------
+
+function rota_lojinha_admin(array $u, string $rota, string $m): void
+{
+    if (!lojinha_e_dono($u)) {
+        flash('erro', 'A lojinha da empresa é só do dono (lojinha_dono_id no config.php).');
+        redirecionar('/');
+    }
+    if (!lojinha_tabelas_ok()) {
+        flash('erro', 'Falta criar as tabelas da lojinha: rode o setup.php.');
+        redirecionar('/');
+    }
+    if ($m === 'POST') {
+        exigir_csrf();
+        lojinha_admin_acao((string) ($_POST['acao'] ?? ''));
+        $volta = (string) ($_POST['volta'] ?? '/lojinha');
+        redirecionar(preg_match('#^/lojinha(/[a-z]+)?$#', $volta) ? $volta : '/lojinha');
+    }
+
+    $base = ['link' => lojinha_url('/empresa'), 'pix_ok' => lojinha_pix_ok()];
+
+    if ($rota === '/lojinha/clientes') {
+        ver('lojinha_admin', $base + ['aba' => $rota,
+            'clientes' => q('SELECT * FROM lojinha_clientes ORDER BY aprovado, nome')], 'Lojinha');
+    }
+
+    if ($rota === '/lojinha/produtos') {
+        $busca = trim((string) ($_GET['q'] ?? ''));
+        ver('lojinha_admin', $base + ['aba' => $rota, 'busca' => $busca,
+            'itens' => q('SELECT * FROM lojinha_itens ORDER BY ativo DESC, descricao'),
+            // Do catalogo do TouchPay, para nao digitar nome, foto e preco de novo.
+            'achados' => $busca === '' ? [] : q('SELECT MIN(id) id, descricao, MAX(preco_venda) preco_venda, MAX(imagem) imagem
+                FROM loja_itens WHERE ' . conta_pdv_sql() . ' AND descricao LIKE ?
+                GROUP BY descricao ORDER BY descricao LIMIT 20', ['%' . $busca . '%']),
+        ], 'Lojinha');
+    }
+
+    $confirmar = q("SELECT p.*, c.nome FROM lojinha_pedidos p JOIN lojinha_clientes c ON c.id = p.cliente_id
+                    WHERE p.status = 'a_confirmar' ORDER BY p.id");
+    $contas = q("SELECT c.id, c.nome, c.whatsapp, COUNT(*) n, SUM(p.total) total, MAX(p.id) ate
+                 FROM lojinha_pedidos p JOIN lojinha_clientes c ON c.id = p.cliente_id
+                 WHERE p.status = 'aberto' GROUP BY c.id, c.nome, c.whatsapp ORDER BY total DESC");
+    foreach ($contas as &$ct) {
+        $txt = 'Oi, ' . $ct['nome'] . '! Sua conta na lojinha deu ' . moeda($ct['total'])
+             . ' (' . $ct['n'] . ($ct['n'] == 1 ? ' compra' : ' compras') . ').';
+        if (lojinha_pix_ok()) {
+            $txt .= "\n\nPix copia e cola:\n" . lojinha_pix((float) $ct['total'], 'C' . $ct['id'] . 'A' . $ct['ate']);
+        }
+        $txt .= "\n\nDetalhes: " . lojinha_url('/empresa/conta');
+        $ct['cobrar'] = lojinha_wa($ct['whatsapp'], $txt);
+    }
+    unset($ct);
+    ver('lojinha_admin', $base + ['aba' => '/lojinha', 'confirmar' => $confirmar,
+        'resumo' => lojinha_resumo_itens(array_column($confirmar, 'id')), 'contas' => $contas,
+        'pendentes' => (int) qv('SELECT COUNT(*) FROM lojinha_clientes WHERE aprovado = 0')], 'Lojinha');
+}
+
+function lojinha_admin_acao(string $acao): void
+{
+    $id = (int) ($_POST['id'] ?? 0);
+    switch ($acao) {
+        case 'confirmar':
+            exec_sql("UPDATE lojinha_pedidos SET status = 'pago', pago_em = NOW() WHERE id = ? AND status = 'a_confirmar'", [$id]);
+            flash('ok', 'Pagamento confirmado.');
+            return;
+        case 'nao_caiu':
+            exec_sql("UPDATE lojinha_pedidos SET status = 'aberto' WHERE id = ? AND status = 'a_confirmar'", [$id]);
+            flash('ok', 'Voltou para a conta da pessoa.');
+            return;
+        case 'cancelar':
+            lojinha_cancelar($id);
+            flash('ok', 'Pedido cancelado e estoque devolvido.');
+            return;
+        case 'recebi':
+            $n = exec_sql("UPDATE lojinha_pedidos SET status = 'pago', pago_em = NOW()
+                           WHERE cliente_id = ? AND status = 'aberto' AND id <= ?", [$id, (int) ($_POST['ate'] ?? 0)]);
+            flash('ok', $n . ($n == 1 ? ' compra marcada como paga.' : ' compras marcadas como pagas.'));
+            return;
+        case 'aprovar':
+            exec_sql('UPDATE lojinha_clientes SET aprovado = 1 WHERE id = ?', [$id]);
+            flash('ok', 'Aprovado: já pode anotar na conta.');
+            return;
+        case 'novo_cliente':
+            $nome = trim((string) ($_POST['nome'] ?? ''));
+            $zap = lojinha_whatsapp((string) ($_POST['whatsapp'] ?? ''));
+            if ($nome === '' || !$zap) {
+                flash('erro', 'Confira o nome e o WhatsApp com DDD.');
+                return;
+            }
+            $existe = q1('SELECT id FROM lojinha_clientes WHERE whatsapp = ?', [$zap]);
+            $id = $existe ? (int) $existe['id'] : inserir('lojinha_clientes', ['nome' => $nome, 'whatsapp' => $zap,
+                'aprovado' => 1, 'token_hash' => hash('sha256', random_bytes(16)), 'criado_em' => date('Y-m-d H:i:s')]);
+            if ($existe) {
+                exec_sql('UPDATE lojinha_clientes SET aprovado = 1 WHERE id = ?', [$id]);
+            }
+            // segue para o "link": cadastrar ja manda o acesso
+        case 'link':
+            $c = q1('SELECT nome, whatsapp FROM lojinha_clientes WHERE id = ?', [$id]);
+            if (!$c) {
+                return;
+            }
+            $t = lojinha_novo_token($id);
+            redirecionar(lojinha_wa($c['whatsapp'], 'Oi, ' . $c['nome'] . '! Seu acesso à lojinha: '
+                . lojinha_url('/empresa/entrar/' . $t) . "\n\nAbra uma vez e o celular fica lembrado."));
+        case 'remover_cliente':
+            if (qv("SELECT COUNT(*) FROM lojinha_pedidos WHERE cliente_id = ? AND status IN ('aberto','a_confirmar')", [$id])) {
+                flash('erro', 'Essa pessoa ainda tem conta em aberto.');
+                return;
+            }
+            exec_sql('DELETE FROM lojinha_clientes WHERE id = ? AND NOT EXISTS (SELECT 1 FROM lojinha_pedidos WHERE cliente_id = ?)', [$id, $id])
+                ? flash('ok', 'Cadastro removido.')
+                : flash('erro', 'Tem compras no histórico: não dá para remover.');
+            return;
+        case 'item_adicionar':
+            $li = q1('SELECT produto_id, descricao, imagem, preco_venda FROM loja_itens WHERE id = ? AND ' . conta_pdv_sql(), [$id]);
+            if ($li) {
+                inserir('lojinha_itens', ['produto_id' => $li['produto_id'], 'descricao' => $li['descricao'],
+                    'imagem' => $li['imagem'], 'preco' => (float) ($li['preco_venda'] ?? 0), 'estoque' => 0]);
+                flash('ok', 'Adicionado. Confira o preço e lance o estoque.');
+            }
+            return;
+        case 'item_novo':
+            $desc = trim((string) ($_POST['descricao'] ?? ''));
+            if ($desc !== '') {
+                inserir('lojinha_itens', ['descricao' => $desc, 'preco' => max(0, num_br($_POST['preco'] ?? 0)), 'estoque' => 0]);
+                flash('ok', 'Adicionado. Lance o estoque.');
+            }
+            return;
+        case 'item_salvar':
+            exec_sql('UPDATE lojinha_itens SET preco = ?, estoque = estoque + ?, ativo = ? WHERE id = ?', [
+                max(0, num_br($_POST['preco'] ?? 0)), (int) ($_POST['mais'] ?? 0), empty($_POST['ativo']) ? 0 : 1, $id,
+            ]);
+            flash('ok', 'Produto salvo.');
+            return;
+    }
+}

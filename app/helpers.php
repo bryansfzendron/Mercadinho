@@ -617,7 +617,7 @@ function abas(array $abas, string $atual, array $extras = [], array $icones = []
 /** Loja: catalogo, o que vendeu e para onde ele quer chegar. */
 function abas_loja(string $atual): string
 {
-    // Sete abas em duas linhas de quatro (classe abas-4), em vez de uma linha espremida.
+    // Sete abas (oito com a Lojinha) em duas linhas de quatro (classe abas-4), em vez de uma linha espremida.
     $nav = abas([
         '/loja'       => 'Catálogo',
         '/planograma' => 'Repor',
@@ -626,7 +626,7 @@ function abas_loja(string $atual): string
         '/margens'    => 'Margens',
         '/vendas'     => 'Vendas',
         '/metas'      => 'Metas',
-    ], $atual, [], icones_loja());
+    ] + (function_exists('lojinha_menu') && lojinha_menu() ? ['/lojinha' => 'Lojinha'] : []), $atual, [], icones_loja());
     $nav = str_replace('<nav class="abas abas-icones"', '<nav class="abas abas-icones abas-4"', $nav);
     return $nav . conta_aviso_loja();
 }
@@ -642,6 +642,7 @@ function icones_loja(): array
         '/margens'    => icone('barras'),
         '/vendas'     => icone('carrinho'),
         '/metas'      => icone('alvo'),
+        '/lojinha'    => icone('dinheiro'),
     ];
 }
 

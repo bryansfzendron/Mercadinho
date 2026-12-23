@@ -567,3 +567,66 @@ CREATE TABLE IF NOT EXISTS aviso_envios (
     dia       DATE         NOT NULL,
     PRIMARY KEY (conta_id, tipo, dia)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- Lojinha da empresa (app/lojinha.php): produtos vendidos no trabalho,
+-- fora do TouchPay. Quem compra entra por /empresa, sem login no app.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS lojinha_itens (
+    id          INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+    -- De onde veio, quando foi adicionado pelo catalogo do TouchPay.
+    produto_id  INT UNSIGNED  NULL,
+    descricao   VARCHAR(255)  NOT NULL,
+    imagem      VARCHAR(500)  NULL,
+    preco       DECIMAL(10,2) NOT NULL DEFAULT 0,
+    -- Pode ficar negativo: a venda nunca e recusada, o negativo pede recontagem.
+    estoque     INT           NOT NULL DEFAULT 0,
+    ativo       TINYINT(1)    NOT NULL DEFAULT 1,
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS lojinha_clientes (
+    id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    nome        VARCHAR(120) NOT NULL,
+    -- 55 + DDD + numero, como o wa.me quer.
+    whatsapp    VARCHAR(15)  NOT NULL,
+    -- Pendente compra so no Pix; aprovado tambem anota na conta.
+    aprovado    TINYINT(1)   NOT NULL DEFAULT 0,
+    -- sha256 do token do link pessoal (o token cru fica so no cookie).
+    token_hash  CHAR(64)     NOT NULL,
+    criado_em   DATETIME     NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_lojinha_cli_zap (whatsapp),
+    UNIQUE KEY uq_lojinha_cli_token (token_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS lojinha_pedidos (
+    id          INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+    cliente_id  INT UNSIGNED  NOT NULL,
+    forma       VARCHAR(10)   NOT NULL,   -- pix | conta
+    status      VARCHAR(12)   NOT NULL,   -- aberto | a_confirmar | pago | cancelado
+    total       DECIMAL(10,2) NOT NULL,
+    -- O txid do codigo Pix: ajuda a achar o pagamento no extrato.
+    txid        VARCHAR(25)   NULL,
+    criado_em   DATETIME      NOT NULL,
+    pago_em     DATETIME      NULL,
+    PRIMARY KEY (id),
+    KEY ix_lojinha_ped_cli (cliente_id, status),
+    KEY ix_lojinha_ped_status (status),
+    CONSTRAINT fk_lojinha_ped_cli FOREIGN KEY (cliente_id) REFERENCES lojinha_clientes (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Nome e preco do momento da venda: mudar o preco depois nao reescreve a conta.
+CREATE TABLE IF NOT EXISTS lojinha_pedido_itens (
+    id          INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+    pedido_id   INT UNSIGNED  NOT NULL,
+    item_id     INT UNSIGNED  NULL,
+    descricao   VARCHAR(255)  NOT NULL,
+    qtd         INT           NOT NULL,
+    preco       DECIMAL(10,2) NOT NULL,
+    PRIMARY KEY (id),
+    KEY ix_lojinha_pi_pedido (pedido_id),
+    KEY ix_lojinha_pi_item (item_id),
+    CONSTRAINT fk_lojinha_pi_pedido FOREIGN KEY (pedido_id) REFERENCES lojinha_pedidos (id) ON DELETE CASCADE,
+    CONSTRAINT fk_lojinha_pi_item FOREIGN KEY (item_id) REFERENCES lojinha_itens (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

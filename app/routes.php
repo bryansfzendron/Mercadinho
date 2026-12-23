@@ -17,6 +17,8 @@ function despachar(string $rota): void
     if ($rota === '/api/push/mensagem' && $m === 'GET') { rota_api_push_mensagem(); return; }
     // Skill da Alexa: autenticada pela assinatura da Amazon (app/alexa.php).
     if ($rota === '/alexa' && $m === 'POST') { rota_alexa(); return; }
+    // Lojinha da empresa: quem compra nao tem login no app (app/lojinha.php).
+    if ($rota === '/empresa' || str_starts_with($rota, '/empresa/')) { rota_lojinha($rota, $m); return; }
 
     // ---------------- exige login ----------------
     $u = exigir_login();
@@ -40,6 +42,7 @@ function despachar(string $rota): void
     if ($rota === '/transacoes') { rota_transacoes($u); return; }
     if ($rota === '/produtos')  { rota_produtos($u); return; }
     if ($rota === '/loja')      { rota_loja($u); return; }
+    if ($rota === '/lojinha' || str_starts_with($rota, '/lojinha/')) { rota_lojinha_admin($u, $rota, $m); return; }
     if ($rota === '/planograma') { rota_planograma($u); return; }
     if ($rota === '/planograma/importar') { rota_repor_importar($u, $m); return; }
     if ($rota === '/planograma/importar/modelo.xlsx') { rota_repor_modelo('xlsx'); return; }

@@ -13,14 +13,16 @@ $flashes = flash_pegar();
       // grava exige o token. So sai para quem esta logado. ?>
 <?php if ($usuario): ?><meta name="csrf" content="<?= e(csrf_token()) ?>">
 <?php endif; ?>
-<link rel="manifest" href="/manifest.json">
+<?php // Quem compra na lojinha e salva na tela inicial nao pode cair no login do app. ?>
+<?php if (!str_starts_with($rota, '/empresa')): ?><link rel="manifest" href="/manifest.json">
+<?php endif; ?>
 <link rel="icon" type="image/png" href="/assets/favicon.png">
 <?php // No iPhone, "Adicionar a Tela de Inicio" usa este icone, nao o do manifest. ?>
 <link rel="apple-touch-icon" href="/assets/icone-apple.png">
 <meta name="apple-mobile-web-app-title" content="Alpha Market">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="/assets/app.css?v=75">
+<link rel="stylesheet" href="/assets/app.css?v=76">
 </head>
 <body>
 
@@ -91,7 +93,7 @@ $flashes = flash_pegar();
             <rect x="13" y="13" width="7" height="7" rx="1.5"/>
         </svg></span>Produtos
     </a>
-    <a href="/loja"      class="<?= in_array($rota, ['/loja', '/planograma', '/promocoes', '/margens', '/metas'], true) || str_starts_with($rota, '/planograma/') || str_starts_with($rota, '/vendas') || str_starts_with($rota, '/promocao/') ? 'ativo' : '' ?>">
+    <a href="/loja"      class="<?= in_array($rota, ['/loja', '/planograma', '/promocoes', '/margens', '/metas'], true) || str_starts_with($rota, '/planograma/') || str_starts_with($rota, '/vendas') || str_starts_with($rota, '/promocao/') || str_starts_with($rota, '/lojinha') ? 'ativo' : '' ?>">
         <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M6 8h12l-1 12a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 8Z"/>
             <path d="M9 8V6a3 3 0 0 1 6 0v2"/>

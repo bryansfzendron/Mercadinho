@@ -2010,3 +2010,22 @@ node testes/puxar.js        # o gesto de puxar para atualizar no app instalado
   caixa, `produto_resolver()` casa por EAN antes de olhar o alias e a correção precisa
   ser refeita. Reprocessar a mesma nota (o callback reescreve os itens) também desfaz a
   correção daquela nota.
+
+## Lojinha da empresa
+
+Os produtos que vão para o trabalho, fora do TouchPay (`app/lojinha.php`).
+
+- **Quem compra** abre `/empresa` (QR na geladeira). Na primeira vez diz nome e WhatsApp e o
+  celular fica lembrado por um cookie de 1 ano. Escolhe os produtos e paga com **Pix copia e
+  cola** (código gerado aqui, já com o valor) ou **anota na conta**. Cadastro novo nasce
+  *pendente*: compra no Pix, mas só anota depois de aprovado.
+- **O dono** (`lojinha_dono_id` no config.php) cuida de tudo em **Loja › Lojinha**:
+  confirma os Pix no extrato, cobra a conta pelo WhatsApp (mensagem pronta com o Pix do
+  total), aprova cadastros, manda o link pessoal e lança produtos e estoque.
+- O link pessoal (`/empresa/entrar/TOKEN`) é a identidade: vale em qualquer navegador e não é
+  de uso único, porque o WhatsApp abre o link para montar a prévia. "Enviar link" gera um
+  novo e derruba o antigo. No banco fica só o sha256.
+- Pix estático: ninguém avisa que caiu, por isso o pedido fica *a confirmar* até o dono ver no
+  extrato. Para confirmar sozinho, seria preciso uma API de Pix com webhook (Mercado Pago, Efí).
+- Configuração: `lojinha_dono_id`, `pix_chave`, `pix_nome`, `pix_cidade` (ver
+  `config.example.php`). Tabelas `lojinha_*` pelo `setup.php`. Teste: `php testes/lojinha.php`.

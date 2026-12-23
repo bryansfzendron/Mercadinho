@@ -1699,3 +1699,24 @@ form.enviando { opacity: .6; pointer-events: none; transition: opacity .15s ease
 /* Menu da Loja: duas linhas de quatro botoes. */
 .abas.abas-icones.abas-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .abas-4 .aba { padding-top: .55rem; padding-bottom: .5rem; }
+
+/* ---------- lojinha da empresa (/empresa e /lojinha) ---------- */
+.lj-item { display: flex; align-items: center; gap: .7rem; }
+.lj-item img { width: 44px; height: 44px; object-fit: contain; border-radius: 8px; background: #fff; flex: none; }
+.lj-nome { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lj-item input[type="number"] { width: 4.2rem; margin: 0; text-align: center; flex: none; }
+.lj-item .lj-inline .botao { width: auto; padding: .5rem .9rem; font-size: .95rem; }
+.lj-fim { position: sticky; bottom: calc(.5rem + env(safe-area-inset-bottom)); display: grid; gap: .5rem;
+          padding: .7rem; border-radius: var(--raio); background: var(--vidro); border: 1px solid var(--vidro-borda);
+          -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+.lj-total { display: flex; justify-content: space-between; margin: .2rem 0; font-size: 1.05rem; }
+.lj-conta { display: flex; justify-content: space-between; color: inherit; }
+.lj-codigo { width: 100%; font-family: ui-monospace, monospace; font-size: .75rem; word-break: break-all; }
+.lj-acoes { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .6rem; }
+.lj-acoes .botao { width: auto; padding: .5rem .9rem; font-size: .95rem; }
+.lj-inline { margin: 0; }
+.lj-campos { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin-top: .5rem; }
+.lj-campos label { margin: 0; flex: 1 1 6rem; }
+.lj-campos .caixa-marcar { flex: 0 0 auto; }
+.lj-campos .botao { width: auto; padding: .6rem 1rem; font-size: .95rem; }
+.lj-negativo { color: var(--vermelho); }

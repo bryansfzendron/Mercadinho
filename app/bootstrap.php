@@ -100,3 +100,4 @@ require APP . '/discrepancias.php';
 require APP . '/promocao.php';
 require APP . '/alexa.php';
 require APP . '/avisos.php';
+require APP . '/lojinha.php';

@@ -1,0 +1,49 @@
+<?php
+declare(strict_types=1);
+
+// php testes/lojinha.php — o codigo Pix e as funcoes puras da lojinha.
+define('APP', dirname(__DIR__) . '/app');
+require APP . '/helpers.php';
+require APP . '/lojinha.php';
+
+$ok = 0; $falhou = 0;
+function checar(string $nome, $obtido, $esperado): void
+{
+    global $ok, $falhou;
+    if ($obtido === $esperado) { $ok++; return; }
+    $falhou++;
+    printf("FALHOU  %s\n   esperado: %s\n   obtido:   %s\n", $nome, var_export($esperado, true), var_export($obtido, true));
+}
+
+// CRC16-CCITT-FALSE: o valor de referencia de "123456789" e 29B1.
+checar('crc referencia', pix_crc16('123456789'), '29B1');
+
+// O exemplo do manual do BR Code do Banco Central: o codigo tem de sair
+// identico, byte a byte, com o CRC dele (1D3D).
+$bcb = '00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400005204000053039865802BR5913Fulano de Tal6008BRASILIA62070503***6304';
+checar('crc do exemplo BCB', pix_crc16($bcb), '1D3D');
+checar('codigo = exemplo BCB',
+    pix_codigo('123e4567-e12b-12d1-a456-426655440000', 'Fulano de Tal', 'BRASILIA', 0, ''),
+    $bcb . '1D3D');
+
+// Com valor e txid: ponto decimal e campo 54 antes do 58.
+$c = pix_codigo('+5511912345678', 'José da Conceição', 'São Paulo', 12.5, 'L1A2B3');
+checar('valor com ponto', str_contains($c, '540512.50'), true);
+checar('nome sem acento', str_contains($c, '5917Jose da Conceicao'), true);
+checar('cidade sem acento', str_contains($c, '6009Sao Paulo'), true);
+checar('txid', str_contains($c, '62100506L1A2B3'), true);
+checar('crc confere', substr($c, -4), pix_crc16(substr($c, 0, -4)));
+checar('nome corta em 25', pix_ascii('Uma Pessoa Com Nome Muito Comprido Mesmo', 25), 'Uma Pessoa Com Nome Muito');
+
+// WhatsApp
+checar('zap com mascara', lojinha_whatsapp('(11) 91234-5678'), '5511912345678');
+checar('zap fixo', lojinha_whatsapp('1133334444'), '551133334444');
+checar('zap ja com 55', lojinha_whatsapp('+55 11 91234-5678'), '5511912345678');
+checar('zap curto', lojinha_whatsapp('91234-5678'), null);
+
+// Quantidades do formulario
+checar('qtds validas', lojinha_qtds(['3' => '2', '4' => '0', '5' => '-1', '6' => 'x', '7' => '51', '0' => '1', '8' => '50']), [3 => 2, 8 => 50]);
+checar('qtds lixo', lojinha_qtds('nao e array'), []);
+
+echo $falhou ? "\n$falhou falha(s), $ok ok\n" : "OK ($ok checagens)\n";
+exit($falhou ? 1 : 0);
