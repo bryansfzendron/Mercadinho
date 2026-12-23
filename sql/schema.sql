@@ -630,3 +630,14 @@ CREATE TABLE IF NOT EXISTS lojinha_pedido_itens (
     CONSTRAINT fk_lojinha_pi_pedido FOREIGN KEY (pedido_id) REFERENCES lojinha_pedidos (id) ON DELETE CASCADE,
     CONSTRAINT fk_lojinha_pi_item FOREIGN KEY (item_id) REFERENCES lojinha_itens (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- A chave Pix da lojinha, editada na aba Pix. Uma linha so (id = 1).
+CREATE TABLE IF NOT EXISTS lojinha_config (
+    id          TINYINT UNSIGNED NOT NULL,
+    pix_tipo    VARCHAR(10)  NOT NULL,   -- cpf | celular | email | aleatoria
+    -- Ja como o Pix espera: so digitos, +55..., e-mail minusculo ou a aleatoria.
+    pix_chave   VARCHAR(77)  NOT NULL,
+    pix_nome    VARCHAR(25)  NOT NULL,
+    pix_cidade  VARCHAR(15)  NOT NULL,
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

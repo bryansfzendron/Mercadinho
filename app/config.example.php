@@ -114,16 +114,9 @@ return [
     // Lojinha da empresa (/empresa para quem compra, /lojinha para o dono)
     // ---------------------------------------------------------------
     //  - lojinha_dono_id: o id (tabela usuarios) de quem administra.
-    //    0 deixa a tela do dono fechada para todo mundo.
-    //  - pix_chave: como o Pix espera — CPF/CNPJ so digitos, e-mail,
-    //    telefone no formato +5511912345678, ou a chave aleatoria.
-    //  - pix_nome / pix_cidade: o recebedor, como aparece no banco de quem
-    //    paga (vao sem acento; o nome corta em 25 letras, a cidade em 15).
-    //    Vazia a chave, a lojinha so anota na conta.
+    //    0 deixa a tela do dono fechada para todo mundo. A chave Pix se
+    //    configura no proprio app, em Loja > Lojinha > Pix.
     'lojinha_dono_id' => 0,
-    'pix_chave'       => '',
-    'pix_nome'        => '',
-    'pix_cidade'      => '',
 
     // ---------------------------------------------------------------
     // Token da pagina de instalacao/diagnostico (setup.php).

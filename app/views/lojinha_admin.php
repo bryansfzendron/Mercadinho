@@ -13,11 +13,11 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
 ?>
 <?= titulo_loja() ?>
 <?= abas_loja('/lojinha') ?>
-<?= abas(['/lojinha' => 'Pedidos', '/lojinha/clientes' => 'Clientes', '/lojinha/produtos' => 'Produtos'], $aba) ?>
+<?= abas(['/lojinha' => 'Pedidos', '/lojinha/clientes' => 'Clientes', '/lojinha/produtos' => 'Produtos', '/lojinha/pix' => 'Pix'], $aba) ?>
 
-<?php if (!$pix_ok): ?>
-    <div class="aviso aviso-info">Chave Pix não configurada: preencha <code>pix_chave</code>, <code>pix_nome</code> e
-        <code>pix_cidade</code> no config.php. Até lá, só dá para anotar na conta.</div>
+<?php if (!$pix_ok && $aba !== '/lojinha/pix'): ?>
+    <div class="aviso aviso-info">Pix ainda não configurado: até lá, só dá para anotar na conta.
+        <a href="/lojinha/pix">Configurar</a></div>
 <?php endif; ?>
 
 <?php if ($aba === '/lojinha'): ?>
@@ -66,6 +66,31 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
             </div></li>
         <?php endforeach; ?>
         </ul>
+    <?php endif; ?>
+
+<?php elseif ($aba === '/lojinha/pix'): ?>
+    <?php $tipo = $cfg['pix_tipo'] ?? 'cpf'; ?>
+    <form method="post" action="/lojinha" class="cartao">
+        <?= csrf_campo() ?>
+        <input type="hidden" name="acao" value="pix_salvar">
+        <input type="hidden" name="volta" value="/lojinha/pix">
+        <label>Tipo de chave
+            <select name="pix_tipo">
+                <?php foreach (['cpf' => 'CPF ou CNPJ', 'celular' => 'Celular', 'email' => 'E-mail', 'aleatoria' => 'Chave aleatória'] as $v => $r): ?>
+                    <option value="<?= $v ?>" <?= $tipo === $v ? 'selected' : '' ?>><?= $r ?></option>
+                <?php endforeach; ?>
+            </select>
+        </label>
+        <label>Chave Pix <input name="pix_chave" required value="<?= e($cfg['pix_chave'] ?? '') ?>" autocomplete="off"></label>
+        <label>Seu nome, como está no banco <input name="pix_nome" required maxlength="60" value="<?= e($cfg['pix_nome'] ?? '') ?>"></label>
+        <label>Cidade <input name="pix_cidade" required maxlength="40" value="<?= e($cfg['pix_cidade'] ?? '') ?>"></label>
+        <button class="botao" type="submit">Salvar</button>
+        <p class="ajuda">Nome e cidade vão sem acento; o nome corta em 25 letras e a cidade em 15.</p>
+    </form>
+    <?php if ($teste): ?>
+        <h2>Testar no banco</h2>
+        <p class="ajuda">Código de R$ 1,00. Cole no app do banco em Pix Copia e Cola e confira o valor e o seu nome. Não precisa confirmar.</p>
+        <?php $codigo = $teste; require APP . '/views/_lojinha_pix.php'; ?>
     <?php endif; ?>
 
 <?php elseif ($aba === '/lojinha/clientes'): ?>

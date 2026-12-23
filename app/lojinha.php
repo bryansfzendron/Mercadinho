@@ -7,9 +7,9 @@ declare(strict_types=1);
  * (codigo copia e cola ja com o valor) ou anota na conta. Voce confere e
  * cobra em /lojinha.
  *
- * ponytail: uma lojinha por instalacao — dono, chave Pix, nome e cidade vem
- * do config.php (lojinha_dono_id, pix_*). Se um socio quiser a dele, as
- * tabelas ganham conta_id e o /empresa ganha um codigo na URL.
+ * ponytail: uma lojinha por instalacao — o dono vem do config.php
+ * (lojinha_dono_id) e a chave Pix da tabela lojinha_config (aba Pix). Se um
+ * socio quiser a dele, as tabelas ganham conta_id e o /empresa um codigo na URL.
  *
  * Pix estatico: o codigo sai daqui, de graca, mas ninguem avisa que caiu.
  * Por isso o pedido pago fica "a confirmar" ate voce ver no extrato.
@@ -80,6 +80,32 @@ function pix_codigo(string $chave, string $nome, string $cidade, float $valor, s
     return $p . pix_crc16($p);
 }
 
+/**
+ * A chave como o Pix espera, a partir do que a pessoa digitou. Null se nao
+ * bate com o tipo. CPF e celular tem os dois 11 digitos: por isso o tipo.
+ */
+function pix_chave_normalizada(string $tipo, string $v): ?string
+{
+    $v = trim($v);
+    $d = so_digitos($v);
+    switch ($tipo) {
+        case 'cpf':
+            return strlen($d) === 11 || strlen($d) === 14 ? $d : null;
+        case 'celular':
+            if ((strlen($d) === 12 || strlen($d) === 13) && str_starts_with($d, '55')) {
+                $d = substr($d, 2);
+            }
+            return strlen($d) === 10 || strlen($d) === 11 ? '+55' . $d : null;
+        case 'email':
+            $v = mb_strtolower($v);
+            return filter_var($v, FILTER_VALIDATE_EMAIL) && strlen($v) <= 77 ? $v : null;
+        case 'aleatoria':
+            $v = strtolower($v);
+            return preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $v) ? $v : null;
+    }
+    return null;
+}
+
 /** WhatsApp como o wa.me quer: 55 + DDD + numero. Null se nao parece telefone. */
 function lojinha_whatsapp(string $s): ?string
 {
@@ -134,18 +160,26 @@ function lojinha_menu(): bool
 function lojinha_tabelas_ok(): bool
 {
     static $ok = null;
-    return $ok ??= (bool) q1("SHOW TABLES LIKE 'lojinha_pedidos'");
+    // A ultima tabela que entrou: existindo ela, existem as outras.
+    return $ok ??= (bool) q1("SHOW TABLES LIKE 'lojinha_config'");
+}
+
+/** A chave Pix da aba Pix (tabela lojinha_config, linha unica). */
+function lojinha_config(): array
+{
+    static $c = null;
+    return $c ??= (q1('SELECT * FROM lojinha_config WHERE id = 1') ?: []);
 }
 
 function lojinha_pix_ok(): bool
 {
-    return trim((string) cfg('pix_chave', '')) !== '';
+    return ($c = lojinha_config()) && $c['pix_chave'] !== '' && $c['pix_nome'] !== '' && $c['pix_cidade'] !== '';
 }
 
 function lojinha_pix(float $valor, string $txid): string
 {
-    return pix_codigo((string) cfg('pix_chave', ''), (string) cfg('pix_nome', ''),
-        (string) cfg('pix_cidade', ''), $valor, $txid);
+    $c = lojinha_config();
+    return pix_codigo($c['pix_chave'], $c['pix_nome'], $c['pix_cidade'], $valor, $txid);
 }
 
 /** Endereco completo, para o que sai pelo WhatsApp. */
@@ -436,6 +470,11 @@ function rota_lojinha_admin(array $u, string $rota, string $m): void
 
     $base = ['link' => lojinha_url('/empresa'), 'pix_ok' => lojinha_pix_ok()];
 
+    if ($rota === '/lojinha/pix') {
+        ver('lojinha_admin', $base + ['aba' => $rota, 'cfg' => lojinha_config(),
+            'teste' => lojinha_pix_ok() ? lojinha_pix(1.00, 'TESTE') : null], 'Lojinha');
+    }
+
     if ($rota === '/lojinha/clientes') {
         ver('lojinha_admin', $base + ['aba' => $rota,
             'clientes' => q('SELECT * FROM lojinha_clientes ORDER BY aprovado, nome')], 'Lojinha');
@@ -476,6 +515,24 @@ function lojinha_admin_acao(string $acao): void
 {
     $id = (int) ($_POST['id'] ?? 0);
     switch ($acao) {
+        case 'pix_salvar':
+            $tipo = (string) ($_POST['pix_tipo'] ?? '');
+            $chave = pix_chave_normalizada($tipo, (string) ($_POST['pix_chave'] ?? ''));
+            $nome = pix_ascii((string) ($_POST['pix_nome'] ?? ''), 25);
+            $cidade = pix_ascii((string) ($_POST['pix_cidade'] ?? ''), 15);
+            if (!$chave) {
+                flash('erro', 'Essa chave não parece do tipo escolhido. Confira e tente de novo.');
+                return;
+            }
+            if ($nome === '' || $cidade === '') {
+                flash('erro', 'Preencha o nome e a cidade.');
+                return;
+            }
+            exec_sql('INSERT INTO lojinha_config (id, pix_tipo, pix_chave, pix_nome, pix_cidade) VALUES (1, ?, ?, ?, ?)
+                      ON DUPLICATE KEY UPDATE pix_tipo = VALUES(pix_tipo), pix_chave = VALUES(pix_chave),
+                      pix_nome = VALUES(pix_nome), pix_cidade = VALUES(pix_cidade)', [$tipo, $chave, $nome, $cidade]);
+            flash('ok', 'Pix salvo. Teste o código abaixo no app do banco, sem confirmar.');
+            return;
         case 'confirmar':
             exec_sql("UPDATE lojinha_pedidos SET status = 'pago', pago_em = NOW() WHERE id = ? AND status = 'a_confirmar'", [$id]);
             flash('ok', 'Pagamento confirmado.');

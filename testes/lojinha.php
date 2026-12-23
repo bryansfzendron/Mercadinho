@@ -35,6 +35,18 @@ checar('txid', str_contains($c, '62100506L1A2B3'), true);
 checar('crc confere', substr($c, -4), pix_crc16(substr($c, 0, -4)));
 checar('nome corta em 25', pix_ascii('Uma Pessoa Com Nome Muito Comprido Mesmo', 25), 'Uma Pessoa Com Nome Muito');
 
+// Chave Pix pelo tipo escolhido
+checar('chave cpf', pix_chave_normalizada('cpf', '123.456.789-09'), '12345678909');
+checar('chave cnpj', pix_chave_normalizada('cpf', '12.345.678/0001-95'), '12345678000195');
+checar('chave cpf curta', pix_chave_normalizada('cpf', '1234'), null);
+checar('chave celular', pix_chave_normalizada('celular', '(11) 91234-5678'), '+5511912345678');
+checar('chave celular com 55', pix_chave_normalizada('celular', '+55 11 91234-5678'), '+5511912345678');
+checar('chave email', pix_chave_normalizada('email', ' Fulano@Exemplo.com '), 'fulano@exemplo.com');
+checar('chave email ruim', pix_chave_normalizada('email', 'fulano@'), null);
+checar('chave aleatoria', pix_chave_normalizada('aleatoria', '123E4567-E12B-12D1-A456-426655440000'), '123e4567-e12b-12d1-a456-426655440000');
+checar('chave aleatoria ruim', pix_chave_normalizada('aleatoria', 'abc'), null);
+checar('tipo desconhecido', pix_chave_normalizada('outro', '123'), null);
+
 // WhatsApp
 checar('zap com mascara', lojinha_whatsapp('(11) 91234-5678'), '5511912345678');
 checar('zap fixo', lojinha_whatsapp('1133334444'), '551133334444');

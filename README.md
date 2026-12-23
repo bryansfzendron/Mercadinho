@@ -2027,5 +2027,6 @@ Os produtos que vão para o trabalho, fora do TouchPay (`app/lojinha.php`).
   novo e derruba o antigo. No banco fica só o sha256.
 - Pix estático: ninguém avisa que caiu, por isso o pedido fica *a confirmar* até o dono ver no
   extrato. Para confirmar sozinho, seria preciso uma API de Pix com webhook (Mercado Pago, Efí).
-- Configuração: `lojinha_dono_id`, `pix_chave`, `pix_nome`, `pix_cidade` (ver
-  `config.example.php`). Tabelas `lojinha_*` pelo `setup.php`. Teste: `php testes/lojinha.php`.
+- Configuração: `lojinha_dono_id` no config.php; a chave Pix, o nome e a cidade na aba
+  **Pix** da Lojinha (tabela `lojinha_config`), que também mostra um código de R$ 1,00 para
+  testar no banco. Tabelas `lojinha_*` pelo `setup.php`. Teste: `php testes/lojinha.php`.
