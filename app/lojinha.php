@@ -496,13 +496,13 @@ function rota_lojinha_admin(array $u, string $rota, string $m): void
     }
 
     if ($rota === '/lojinha/produtos') {
-        $busca = trim((string) ($_GET['q'] ?? ''));
-        ver('lojinha_admin', $base + ['aba' => $rota, 'busca' => $busca,
+        ver('lojinha_admin', $base + ['aba' => $rota,
             'itens' => q('SELECT * FROM lojinha_itens ORDER BY ativo DESC, descricao'),
-            // Do catalogo do TouchPay, para nao digitar nome, foto e preco de novo.
-            'achados' => $busca === '' ? [] : q('SELECT MIN(id) id, descricao, MAX(preco_venda) preco_venda, MAX(imagem) imagem
-                FROM loja_itens WHERE ' . conta_pdv_sql() . ' AND descricao LIKE ?
-                GROUP BY descricao ORDER BY descricao LIMIT 20', ['%' . $busca . '%']),
+            // O catalogo do TouchPay inteiro (~1.300), menos o que ja esta na
+            // lojinha: marca varios, ajusta preco e quantidade, adiciona de uma vez.
+            'catalogo' => q('SELECT MIN(id) id, descricao, MAX(preco_venda) preco_venda, MAX(imagem) imagem
+                FROM loja_itens WHERE ' . conta_pdv_sql() . ' AND descricao NOT IN (SELECT descricao FROM lojinha_itens)
+                GROUP BY descricao ORDER BY descricao'),
         ], 'Lojinha');
     }
 
@@ -600,13 +600,22 @@ function lojinha_admin_acao(string $acao): void
                 ? flash('ok', 'Cadastro removido.')
                 : flash('erro', 'Tem compras no histórico: não dá para remover.');
             return;
-        case 'item_adicionar':
-            $li = q1('SELECT produto_id, descricao, imagem, preco_venda FROM loja_itens WHERE id = ? AND ' . conta_pdv_sql(), [$id]);
-            if ($li) {
+        case 'itens_adicionar':
+            // So chegam as linhas marcadas: as outras vao com os campos desligados.
+            $cat = is_array($_POST['cat'] ?? null) ? $_POST['cat'] : [];
+            $n = 0;
+            foreach (array_unique(array_map('intval', (array) ($_POST['add'] ?? []))) as $lid) {
+                $li = q1('SELECT produto_id, descricao, imagem, preco_venda FROM loja_itens WHERE id = ? AND ' . conta_pdv_sql(), [$lid]);
+                if (!$li || q1('SELECT 1 FROM lojinha_itens WHERE descricao = ?', [$li['descricao']])) {
+                    continue;
+                }
+                $f = is_array($cat[$lid] ?? null) ? $cat[$lid] : [];
+                $preco = trim((string) ($f['preco'] ?? '')) !== '' ? num_br($f['preco']) : (float) ($li['preco_venda'] ?? 0);
                 inserir('lojinha_itens', ['produto_id' => $li['produto_id'], 'descricao' => $li['descricao'],
-                    'imagem' => $li['imagem'], 'preco' => (float) ($li['preco_venda'] ?? 0), 'estoque' => 0]);
-                flash('ok', 'Adicionado. Confira o preço e lance o estoque.');
+                    'imagem' => $li['imagem'], 'preco' => max(0, $preco), 'estoque' => (int) ($f['qtd'] ?? 0)]);
+                $n++;
             }
+            flash($n ? 'ok' : 'erro', $n ? $n . ($n === 1 ? ' produto adicionado.' : ' produtos adicionados.') : 'Marque pelo menos um produto.');
             return;
         case 'item_novo':
             $desc = trim((string) ($_POST['descricao'] ?? ''));
@@ -615,11 +624,17 @@ function lojinha_admin_acao(string $acao): void
                 flash('ok', 'Adicionado. Lance o estoque.');
             }
             return;
-        case 'item_salvar':
-            exec_sql('UPDATE lojinha_itens SET preco = ?, estoque = estoque + ?, ativo = ? WHERE id = ?', [
-                max(0, num_br($_POST['preco'] ?? 0)), (int) ($_POST['mais'] ?? 0), empty($_POST['ativo']) ? 0 : 1, $id,
-            ]);
-            flash('ok', 'Produto salvo.');
+        case 'itens_salvar':
+            $n = 0;
+            foreach (is_array($_POST['item'] ?? null) ? $_POST['item'] : [] as $iid => $f) {
+                if (!is_array($f)) {
+                    continue;
+                }
+                $n += exec_sql('UPDATE lojinha_itens SET preco = ?, estoque = estoque + ?, ativo = ? WHERE id = ?', [
+                    max(0, num_br($f['preco'] ?? 0)), (int) ($f['mais'] ?? 0), empty($f['ativo']) ? 0 : 1, (int) $iid,
+                ]);
+            }
+            flash('ok', $n ? 'Tudo salvo (' . $n . ($n === 1 ? ' produto mudou).' : ' produtos mudaram).') : 'Nada mudou.');
             return;
     }
 }

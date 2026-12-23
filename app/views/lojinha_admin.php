@@ -125,22 +125,81 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
     <?php endif; ?>
 
 <?php else: ?>
-    <form method="get" action="/lojinha/produtos" class="linha-form">
-        <input type="search" name="q" value="<?= e($busca) ?>" placeholder="Buscar no catálogo do TouchPay">
-        <button class="botao" type="submit">Buscar</button>
-    </form>
-    <?php if ($busca !== ''): ?>
-        <?php if (!$achados): ?><p class="ajuda">Nada no catálogo com “<?= e($busca) ?>”.</p><?php endif; ?>
-        <ul class="lista">
-        <?php foreach ($achados as $a): ?>
-            <li><div class="linha-cartao lj-item">
-                <?php if ($a['imagem']): ?><img src="<?= e($a['imagem']) ?>" alt="" loading="lazy"><?php endif; ?>
-                <span class="lj-nome"><span class="forte"><?= e($a['descricao']) ?></span>
-                    <span class="ajuda"><?= $a['preco_venda'] !== null ? moeda($a['preco_venda']) : 'sem preço' ?></span></span>
-                <?= $botao('item_adicionar', (int) $a['id'], 'Adicionar', 'botao') ?>
-            </div></li>
-        <?php endforeach; ?>
-        </ul>
+    <h2>Na lojinha</h2>
+    <?php if (!$itens): ?>
+        <p class="ajuda">Nenhum produto ainda: marque abaixo os que você leva.</p>
+    <?php else: ?>
+        <form method="post" action="/lojinha">
+            <?= csrf_campo() ?>
+            <input type="hidden" name="acao" value="itens_salvar">
+            <input type="hidden" name="volta" value="/lojinha/produtos">
+            <ul class="lista">
+            <?php foreach ($itens as $i): $iid = (int) $i['id']; ?>
+                <li><div class="linha-cartao">
+                    <div class="linha-topo"><span class="forte <?= $i['ativo'] ? '' : 'riscado' ?>"><?= e($i['descricao']) ?></span>
+                        <span class="valor <?= $i['estoque'] < 0 ? 'lj-negativo' : '' ?>"><?= (int) $i['estoque'] ?> em estoque</span></div>
+                    <div class="lj-campos">
+                        <label>Preço <input name="item[<?= $iid ?>][preco]" inputmode="decimal" value="<?= e(number_format((float) $i['preco'], 2, ',', '')) ?>"></label>
+                        <label>Chegou (+) <input name="item[<?= $iid ?>][mais]" type="number" inputmode="numeric" value="0"></label>
+                        <label class="caixa-marcar"><input type="checkbox" name="item[<?= $iid ?>][ativo]" value="1" <?= $i['ativo'] ? 'checked' : '' ?>><span>À venda</span></label>
+                    </div>
+                </div></li>
+            <?php endforeach; ?>
+            </ul>
+            <p class="ajuda">“Chegou” soma ao estoque (use negativo para corrigir uma contagem).</p>
+            <div class="lj-fim"><button class="botao" type="submit">Salvar tudo</button></div>
+        </form>
+    <?php endif; ?>
+
+    <h2>Adicionar do catálogo do TouchPay</h2>
+    <?php if (!$catalogo): ?>
+        <p class="ajuda">Tudo do catálogo já está na lojinha.</p>
+    <?php else: ?>
+        <form method="post" action="/lojinha" id="lj-cat">
+            <?= csrf_campo() ?>
+            <input type="hidden" name="acao" value="itens_adicionar">
+            <input type="hidden" name="volta" value="/lojinha/produtos">
+            <input type="search" id="lj-filtro" placeholder="Filtrar <?= count($catalogo) ?> produtos…" autocomplete="off">
+            <p class="ajuda">Toque no produto para marcar. O preço vem do TouchPay; mude se quiser.</p>
+            <ul class="lista">
+            <?php foreach ($catalogo as $a): $lid = (int) $a['id']; ?>
+                <li data-nome="<?= e(normalizar_texto($a['descricao'])) ?>"><div class="linha-cartao lj-item">
+                    <label class="lj-marcar">
+                        <input type="checkbox" name="add[]" value="<?= $lid ?>">
+                        <?php if ($a['imagem']): ?><img src="<?= e($a['imagem']) ?>" alt="" loading="lazy"><?php endif; ?>
+                        <span class="lj-nome"><span class="forte"><?= e($a['descricao']) ?></span></span>
+                    </label>
+                    <span class="lj-cat-campos">
+                        <input name="cat[<?= $lid ?>][preco]" inputmode="decimal" disabled aria-label="Preço"
+                               value="<?= $a['preco_venda'] !== null ? e(number_format((float) $a['preco_venda'], 2, ',', '')) : '' ?>" placeholder="preço">
+                        <input name="cat[<?= $lid ?>][qtd]" type="number" inputmode="numeric" min="0" disabled aria-label="Quantidade" placeholder="qtd">
+                    </span>
+                </div></li>
+            <?php endforeach; ?>
+            </ul>
+            <div class="lj-fim"><button class="botao" type="submit" id="lj-add" disabled>Marque os produtos</button></div>
+        </form>
+        <script>
+        (function () {
+            var f = document.getElementById('lj-cat'), b = document.getElementById('lj-add');
+            f.addEventListener('change', function (ev) {
+                if (ev.target.name !== 'add[]') return;
+                var li = ev.target.closest('li');
+                li.classList.toggle('lj-marcado', ev.target.checked);
+                // Campo desligado nao vai no envio: com 1.300 linhas, so as marcadas contam.
+                li.querySelectorAll('.lj-cat-campos input').forEach(function (i) { i.disabled = !ev.target.checked; });
+                var n = f.querySelectorAll('input[name="add[]"]:checked').length;
+                b.disabled = !n;
+                b.textContent = n ? 'Adicionar ' + n + (n === 1 ? ' produto' : ' produtos') : 'Marque os produtos';
+            });
+            document.getElementById('lj-filtro').addEventListener('input', function () {
+                var q = this.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+                f.querySelectorAll('li[data-nome]').forEach(function (li) {
+                    li.hidden = q !== '' && li.dataset.nome.indexOf(q) < 0 && !li.classList.contains('lj-marcado');
+                });
+            });
+        })();
+        </script>
     <?php endif; ?>
 
     <details class="cartao">
@@ -154,29 +213,4 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
             <button class="botao" type="submit">Adicionar</button>
         </form>
     </details>
-
-    <h2>Na lojinha</h2>
-    <?php if (!$itens): ?>
-        <p class="ajuda">Nenhum produto ainda: busque acima.</p>
-    <?php else: ?>
-        <ul class="lista">
-        <?php foreach ($itens as $i): ?>
-            <li><form method="post" action="/lojinha" class="linha-cartao">
-                <?= csrf_campo() ?>
-                <input type="hidden" name="acao" value="item_salvar">
-                <input type="hidden" name="id" value="<?= (int) $i['id'] ?>">
-                <input type="hidden" name="volta" value="/lojinha/produtos">
-                <div class="linha-topo"><span class="forte <?= $i['ativo'] ? '' : 'riscado' ?>"><?= e($i['descricao']) ?></span>
-                    <span class="valor <?= $i['estoque'] < 0 ? 'lj-negativo' : '' ?>"><?= (int) $i['estoque'] ?> em estoque</span></div>
-                <div class="lj-campos">
-                    <label>Preço <input name="preco" inputmode="decimal" value="<?= e(number_format((float) $i['preco'], 2, ',', '')) ?>"></label>
-                    <label>Chegou (+) <input name="mais" type="number" inputmode="numeric" value="0"></label>
-                    <label class="caixa-marcar"><input type="checkbox" name="ativo" value="1" <?= $i['ativo'] ? 'checked' : '' ?>><span>À venda</span></label>
-                    <button class="botao botao-alt" type="submit">Salvar</button>
-                </div>
-            </form></li>
-        <?php endforeach; ?>
-        </ul>
-        <p class="ajuda">“Chegou” soma ao estoque (use negativo para corrigir uma contagem).</p>
-    <?php endif; ?>
 <?php endif; ?>
