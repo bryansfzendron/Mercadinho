@@ -2029,6 +2029,11 @@ Os produtos que vão para o trabalho, fora do TouchPay (`app/lojinha.php`).
   para montar a prévia). Cada aparelho tem o seu acesso em `lojinha_acessos`, só o sha256.
 - Pix estático: ninguém avisa que caiu, por isso o pedido fica *a confirmar* até o dono ver no
   extrato. Para confirmar sozinho, seria preciso uma API de Pix com webhook (Mercado Pago, Efí).
+- Com a InfiniteTag salva na aba Pix, o Pix sai pelo Checkout Integrado da InfinitePay e a baixa
+  é automática (`app/lojinha_infinitepay.php`, tabela `lojinha_cobrancas`). O aviso não tem
+  assinatura: só vale o que o `/payment_check` confirma e com o valor original igual ao da
+  cobrança. Se a InfinitePay falhar, a pessoa cai no Pix comum. Pagamento repetido ou de conta já
+  quitada aparece em Pedidos para o dono conferir.
 - Configuração: `lojinha_dono_id` no config.php; a chave Pix, o nome e a cidade na aba
   **Pix** da Lojinha (tabela `lojinha_config`), que também mostra um código de R$ 1,00 para
   testar no banco. Tabelas `lojinha_*` pelo `setup.php`. Teste: `php testes/lojinha.php`.

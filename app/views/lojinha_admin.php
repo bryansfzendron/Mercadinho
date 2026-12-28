@@ -47,6 +47,24 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
         </ul>
     <?php endif; ?>
 
+    <?php if ($automaticos): ?>
+        <h2>Pagos pela InfinitePay</h2>
+        <ul class="lista">
+        <?php foreach ($automaticos as $a): ?>
+            <li><div class="linha-cartao">
+                <div class="linha-topo"><span class="forte"><?= e($a['nome'] ?? ($a['tipo'] === 'teste' ? 'Teste' : 'Cadastro removido')) ?></span>
+                    <span class="valor"><?= moeda($a['centavos'] / 100) ?></span></div>
+                <div class="linha-baixo"><span><?= e(['compra' => 'compra', 'conta' => 'pagamento da conta', 'teste' => 'teste'][$a['tipo']] ?? '') ?><?= $a['meio'] === 'credit_card' ? ' no cartão' : '' ?></span>
+                    <span>pago <?= data_fmt($a['pago_em'], true) ?></span></div>
+                <?php if ($a['status'] === 'revisar'): ?>
+                    <div class="aviso aviso-erro"><?= e($a['nota']) ?> Confira no app da InfinitePay e devolva a diferença, se for o caso.</div>
+                    <div class="lj-acoes"><?= $botao('ip_visto', (int) $a['id'], 'Resolvido') ?></div>
+                <?php endif; ?>
+            </div></li>
+        <?php endforeach; ?>
+        </ul>
+    <?php endif; ?>
+
     <h2>Contas em aberto</h2>
     <?php if (!$contas): ?>
         <p class="ajuda">Ninguém devendo.</p>
@@ -67,7 +85,21 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
     <?php endif; ?>
 
 <?php elseif ($aba === '/lojinha/pix'): ?>
-    <?php $tipo = $cfg['pix_tipo'] ?? 'cpf'; ?>
+    <?php $tipo = $cfg['pix_tipo'] ?? 'cpf'; $tag = $cfg['infinite_tag'] ?? ''; ?>
+    <h2>Confirmação automática (InfinitePay)</h2>
+    <form method="post" action="/lojinha" class="cartao">
+        <?= csrf_campo() ?>
+        <input type="hidden" name="acao" value="ip_salvar">
+        <input type="hidden" name="volta" value="/lojinha/pix">
+        <label>InfiniteTag <input name="infinite_tag" maxlength="61" value="<?= e($tag) ?>" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="sualoja"></label>
+        <button class="botao" type="submit">Salvar</button>
+        <p class="ajuda">Antes, ligue “Habilitar checkout integrado” nas Configurações do Checkout da InfinitePay. Deixe vazio para desligar e voltar ao Pix comum.</p>
+    </form>
+    <?php if ($tag !== ''): ?>
+        <?= $botao('ip_testar', 0, 'Testar com R$ 1,00') ?>
+        <p class="ajuda">O teste é uma cobrança de verdade: pague com Pix e veja se aparece em Pedidos. Dá para estornar no app da InfinitePay.</p>
+    <?php endif; ?>
+    <h2>Pix comum<?= $tag !== '' ? ' (reserva)' : '' ?></h2>
     <form method="post" action="/lojinha" class="cartao">
         <?= csrf_campo() ?>
         <input type="hidden" name="acao" value="pix_salvar">

@@ -13,6 +13,8 @@ function despachar(string $rota): void
     if ($rota === '/api/callback' && $m === 'POST') { rota_callback(); return; }
     if ($rota === '/api/loja/callback' && $m === 'POST') { rota_loja_callback(); return; }
     if ($rota === '/api/vendas/callback' && $m === 'POST') { rota_vendas_callback(); return; }
+    // Aviso de pagamento da lojinha: sem assinatura, confirmado na InfinitePay (app/lojinha_infinitepay.php).
+    if ($rota === '/api/lojinha/infinitepay' && $m === 'POST') { rota_lojinha_infinitepay(); return; }
     // O service worker busca aqui o texto do aviso; o hash do endpoint e o segredo.
     if ($rota === '/api/push/mensagem' && $m === 'GET') { rota_api_push_mensagem(); return; }
     // Skill da Alexa: autenticada pela assinatura da Amazon (app/alexa.php).

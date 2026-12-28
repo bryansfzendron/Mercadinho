@@ -638,6 +638,8 @@ CREATE TABLE IF NOT EXISTS lojinha_config (
     pix_chave   VARCHAR(77)  NOT NULL,
     pix_nome    VARCHAR(25)  NOT NULL,
     pix_cidade  VARCHAR(15)  NOT NULL,
+    -- InfiniteTag, sem o $. Preenchida, o Pix passa a ser confirmado sozinho.
+    infinite_tag VARCHAR(60) NOT NULL DEFAULT '',
     PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -652,4 +654,30 @@ CREATE TABLE IF NOT EXISTS lojinha_acessos (
     UNIQUE KEY uq_lojinha_acesso_token (token_hash),
     KEY ix_lojinha_acesso_cli (cliente_id),
     CONSTRAINT fk_lojinha_acesso_cli FOREIGN KEY (cliente_id) REFERENCES lojinha_clientes (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Cada link de pagamento criado na InfinitePay (app/lojinha_infinitepay.php).
+CREATE TABLE IF NOT EXISTS lojinha_cobrancas (
+    id              INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    nsu             VARCHAR(25)  NOT NULL,   -- order_nsu, o nosso numero
+    tag             VARCHAR(60)  NOT NULL,
+    cliente_id      INT UNSIGNED NULL,
+    tipo            VARCHAR(10)  NOT NULL,   -- compra | conta | teste
+    centavos        INT UNSIGNED NOT NULL,
+    -- compra: os itens com preco; conta: os ids dos pedidos.
+    dados           TEXT         NOT NULL,
+    url             TEXT         NULL,
+    status          VARCHAR(10)  NOT NULL DEFAULT 'aberta',   -- aberta | paga | revisar
+    nota            VARCHAR(255) NULL,
+    transacao       VARCHAR(100) NULL,
+    transacao_extra VARCHAR(100) NULL,
+    slug            VARCHAR(100) NULL,
+    meio            VARCHAR(20)  NULL,       -- pix | credit_card
+    criado_em       DATETIME     NOT NULL,
+    pago_em         DATETIME     NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_lojinha_cob_nsu (nsu),
+    UNIQUE KEY uq_lojinha_cob_transacao (transacao),
+    KEY ix_lojinha_cob_status (status, pago_em),
+    CONSTRAINT fk_lojinha_cob_cli FOREIGN KEY (cliente_id) REFERENCES lojinha_clientes (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

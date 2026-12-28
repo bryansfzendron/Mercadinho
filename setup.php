@@ -101,6 +101,9 @@ function migracoes(): array
         'lojinha_pedidos' => [
             'avisou_em' => 'DATETIME NULL AFTER criado_em',
         ],
+        'lojinha_config' => [
+            'infinite_tag' => "VARCHAR(60) NOT NULL DEFAULT '' AFTER pix_cidade",
+        ],
     ];
 }
 

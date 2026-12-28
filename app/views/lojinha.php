@@ -54,7 +54,7 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
         </ul>
         <div class="lj-fim">
             <p class="lj-total"><span id="lj-itens">Toque em + para adicionar</span> <strong id="lj-total">R$ 0,00</strong></p>
-            <?php if (lojinha_pix_ok()): ?>
+            <?php if (lojinha_pix_ok() || lojinha_ip_ok()): ?>
                 <button class="botao" type="submit" name="acao" value="pix" disabled>Pagar com Pix</button>
             <?php endif; ?>
             <button class="botao botao-alt" type="submit" name="acao" value="conta" disabled>Anotar na minha conta</button>
@@ -122,7 +122,13 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
         </ul>
         <?php if ($total > 0): ?>
             <div class="cartao"><div class="linha-topo lj-total"><strong>Em aberto</strong><strong><?= moeda($total) ?></strong></div></div>
-            <?php if ($codigo): ?>
+            <?php if ($auto): ?>
+                <form method="post" action="/empresa/conta/pagar">
+                    <?= csrf_campo() ?>
+                    <button class="botao" type="submit">Pagar com Pix</button>
+                    <p class="ajuda">Abre a página da InfinitePay. Depois de pagar, sua conta é zerada sozinha.</p>
+                </form>
+            <?php elseif ($codigo): ?>
                 <?php require APP . '/views/_lojinha_pix.php'; ?>
                 <form method="post" action="/empresa/conta/pago">
                     <?= csrf_campo() ?>

@@ -11,8 +11,10 @@ declare(strict_types=1);
  * (lojinha_dono_id) e a chave Pix da tabela lojinha_config (aba Pix). Se um
  * socio quiser a dele, as tabelas ganham conta_id e o /empresa um codigo na URL.
  *
- * Pix estatico: o codigo sai daqui, de graca, mas ninguem avisa que caiu.
- * Por isso o pedido pago fica "a confirmar" ate voce ver no extrato.
+ * Com a InfiniteTag salva, o Pix sai pela InfinitePay e a baixa e automatica
+ * (app/lojinha_infinitepay.php). Sem ela, ou se a InfinitePay falhar, vale o
+ * Pix estatico: o codigo sai daqui, de graca, mas ninguem avisa que caiu, e o
+ * pedido pago fica "a confirmar" ate voce ver no extrato.
  *
  * Estados do pedido:
  *   aberto      anotado na conta da pessoa
@@ -161,7 +163,7 @@ function lojinha_tabelas_ok(): bool
 {
     static $ok = null;
     // A ultima tabela que entrou: existindo ela, existem as outras.
-    return $ok ??= (bool) q1("SHOW TABLES LIKE 'lojinha_acessos'");
+    return $ok ??= (bool) q1("SHOW TABLES LIKE 'lojinha_cobrancas'");
 }
 
 /** A chave Pix da aba Pix (tabela lojinha_config, linha unica). */
@@ -276,7 +278,10 @@ function lojinha_carrinho(array $qtds): array
 function lojinha_criar_pedido(int $cliente_id, string $forma, string $status, array $carrinho, ?string $txid = null): int
 {
     $pdo = db();
-    $pdo->beginTransaction();
+    $meu = !$pdo->inTransaction();   // a baixa da InfinitePay ja vem dentro de uma
+    if ($meu) {
+        $pdo->beginTransaction();
+    }
     try {
         $id = inserir('lojinha_pedidos', [
             'cliente_id' => $cliente_id,
@@ -285,7 +290,8 @@ function lojinha_criar_pedido(int $cliente_id, string $forma, string $status, ar
             'total'      => $carrinho['total'],
             'txid'       => $txid,
             'criado_em'  => date('Y-m-d H:i:s'),
-            'avisou_em'  => $status === 'a_confirmar' ? date('Y-m-d H:i:s') : null,
+            'avisou_em'  => $status === 'a_confirmar' || $status === 'pago' ? date('Y-m-d H:i:s') : null,
+            'pago_em'    => $status === 'pago' ? date('Y-m-d H:i:s') : null,
         ]);
         foreach ($carrinho['itens'] as $i) {
             inserir('lojinha_pedido_itens', [
@@ -294,10 +300,14 @@ function lojinha_criar_pedido(int $cliente_id, string $forma, string $status, ar
             ]);
             exec_sql('UPDATE lojinha_itens SET estoque = estoque - ? WHERE id = ?', [$i['qtd'], $i['id']]);
         }
-        $pdo->commit();
+        if ($meu) {
+            $pdo->commit();
+        }
         return $id;
     } catch (Throwable $e) {
-        $pdo->rollBack();
+        if ($meu) {
+            $pdo->rollBack();
+        }
         throw $e;
     }
 }
@@ -350,6 +360,10 @@ function rota_lojinha(string $rota, string $m): void
             flash('erro', 'Esse link não vale mais. Peça um novo ao dono da lojinha.');
         }
         redirecionar('/empresa');
+    }
+
+    if ($rota === '/empresa/retorno' && $m === 'GET') {
+        rota_lojinha_retorno();
     }
 
     if ($rota === '/empresa/cadastro' && $m === 'POST') {
@@ -407,8 +421,11 @@ function rota_lojinha(string $rota, string $m): void
             flash('ok', 'Anotado na sua conta: ' . moeda($car['total']) . '.');
             redirecionar('/empresa');
         }
+        if ($url = lojinha_ip_cobrar('compra', $c, $car['itens'], $car['itens'])) {
+            redirecionar($url);
+        }
         if (!lojinha_pix_ok()) {
-            flash('erro', 'O Pix ainda não está configurado.');
+            flash('erro', lojinha_ip_ok() ? 'O Pix está fora do ar. Tente de novo ou anote na conta.' : 'O Pix ainda não está configurado.');
             redirecionar('/empresa');
         }
         // O pedido so nasce no "Ja paguei": tela de Pix abandonada nao deixa lixo.
@@ -442,8 +459,23 @@ function rota_lojinha(string $rota, string $m): void
             'total'   => $total,
             'ate'     => $abertos ? max(array_map('intval', array_column($abertos, 'id'))) : 0,
             'txid'    => $txid,
+            // Com a InfinitePay, o codigo comum so aparece se ela falhar (?codigo=1).
+            'auto'    => $total >= 1 && lojinha_ip_ok() && !isset($_GET['codigo']),
             'codigo'  => $total > 0 && lojinha_pix_ok() ? lojinha_pix($total, $txid) : null,
         ], 'Minha conta');
+    }
+
+    if ($rota === '/empresa/conta/pagar' && $m === 'POST') {
+        exigir_csrf();
+        $abertos = q("SELECT id, total FROM lojinha_pedidos WHERE cliente_id = ? AND status = 'aberto'", [$cid]);
+        $total = round(array_sum(array_column($abertos, 'total')), 2);
+        $url = lojinha_ip_cobrar('conta', $c, [['descricao' => 'Conta na lojinha', 'qtd' => 1, 'preco' => $total]],
+            array_map('intval', array_column($abertos, 'id')));
+        if ($url) {
+            redirecionar($url);
+        }
+        flash('erro', lojinha_pix_ok() ? 'O pagamento automático não respondeu. Use o código abaixo.' : 'O Pix está fora do ar. Tente de novo daqui a pouco.');
+        redirecionar('/empresa/conta?codigo=1');
     }
 
     if ($rota === '/empresa/conta/pago' && $m === 'POST') {
@@ -546,7 +578,7 @@ function rota_lojinha_admin(array $u, string $rota, string $m): void
         redirecionar(preg_match('#^/lojinha(/[a-z]+)?$#', $volta) ? $volta : '/lojinha');
     }
 
-    $base = ['link' => lojinha_url('/empresa'), 'pix_ok' => lojinha_pix_ok()];
+    $base = ['link' => lojinha_url('/empresa'), 'pix_ok' => lojinha_pix_ok() || lojinha_ip_ok()];
 
     if ($rota === '/lojinha/pix') {
         ver('lojinha_admin', $base + ['aba' => $rota, 'cfg' => lojinha_config(),
@@ -577,15 +609,18 @@ function rota_lojinha_admin(array $u, string $rota, string $m): void
     foreach ($contas as &$ct) {
         $txt = 'Oi, ' . $ct['nome'] . '! Sua conta na lojinha deu ' . moeda($ct['total'])
              . ' (' . $ct['n'] . ($ct['n'] == 1 ? ' compra' : ' compras') . ').';
-        if (lojinha_pix_ok()) {
+        // Com a InfinitePay, quem paga pelo link tem baixa sozinha; o codigo comum nao teria.
+        if (lojinha_pix_ok() && !lojinha_ip_ok()) {
             $txt .= "\n\nPix copia e cola:\n" . lojinha_pix((float) $ct['total'], 'C' . $ct['id'] . 'A' . $ct['ate']);
         }
-        $txt .= "\n\nDetalhes: " . lojinha_url('/empresa/conta');
+        $txt .= (lojinha_ip_ok() ? "\n\nVeja e pague aqui: " : "\n\nDetalhes: ") . lojinha_url('/empresa/conta');
         $ct['cobrar'] = lojinha_wa($ct['whatsapp'], $txt);
     }
     unset($ct);
     ver('lojinha_admin', $base + ['aba' => '/lojinha', 'confirmar' => $confirmar,
-        'resumo' => lojinha_resumo_itens(array_column($confirmar, 'id')), 'contas' => $contas], 'Lojinha');
+        'resumo' => lojinha_resumo_itens(array_column($confirmar, 'id')), 'contas' => $contas,
+        'automaticos' => q("SELECT b.*, c.nome FROM lojinha_cobrancas b LEFT JOIN lojinha_clientes c ON c.id = b.cliente_id
+            WHERE b.status = 'revisar' OR b.status = 'paga' ORDER BY b.status = 'revisar' DESC, b.pago_em DESC LIMIT 15")], 'Lojinha');
 }
 
 function lojinha_admin_acao(string $acao): void
@@ -609,6 +644,28 @@ function lojinha_admin_acao(string $acao): void
                       ON DUPLICATE KEY UPDATE pix_tipo = VALUES(pix_tipo), pix_chave = VALUES(pix_chave),
                       pix_nome = VALUES(pix_nome), pix_cidade = VALUES(pix_cidade)', [$tipo, $chave, $nome, $cidade]);
             flash('ok', 'Pix salvo. Teste o código abaixo no app do banco, sem confirmar.');
+            return;
+        case 'ip_salvar':
+            $bruta = trim((string) ($_POST['infinite_tag'] ?? ''));
+            $tag = $bruta === '' ? '' : lojinha_ip_tag($bruta);
+            if ($tag === null) {
+                flash('erro', 'Essa InfiniteTag não parece certa: é o nome de usuário da conta, sem espaços.');
+                return;
+            }
+            exec_sql("INSERT INTO lojinha_config (id, pix_tipo, pix_chave, pix_nome, pix_cidade, infinite_tag) VALUES (1, 'cpf', '', '', '', ?)
+                      ON DUPLICATE KEY UPDATE infinite_tag = VALUES(infinite_tag)", [$tag]);
+            flash('ok', $tag === '' ? 'Confirmação automática desligada.' : 'Confirmação automática ligada. Faça agora o teste de R$ 1,00.');
+            return;
+        case 'ip_testar':
+            $url = lojinha_ip_cobrar('teste', null, [['descricao' => 'Teste da lojinha', 'qtd' => 1, 'preco' => 1]], []);
+            if ($url) {
+                redirecionar($url);
+            }
+            flash('erro', 'A InfinitePay não criou o link. Confira a InfiniteTag e se "Habilitar checkout integrado" está ligado na conta.');
+            return;
+        case 'ip_visto':
+            exec_sql("UPDATE lojinha_cobrancas SET status = 'paga' WHERE id = ? AND status = 'revisar'", [$id]);
+            flash('ok', 'Marcado como resolvido.');
             return;
         case 'confirmar':
             exec_sql("UPDATE lojinha_pedidos SET status = 'pago', pago_em = NOW() WHERE id = ? AND status = 'a_confirmar'", [$id]);

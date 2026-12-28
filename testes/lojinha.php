@@ -5,6 +5,7 @@ declare(strict_types=1);
 define('APP', dirname(__DIR__) . '/app');
 require APP . '/helpers.php';
 require APP . '/lojinha.php';
+require APP . '/lojinha_infinitepay.php';
 
 $ok = 0; $falhou = 0;
 function checar(string $nome, $obtido, $esperado): void
@@ -62,6 +63,20 @@ checar('zap curto', lojinha_whatsapp('91234-5678'), null);
 // Quantidades do formulario
 checar('qtds validas', lojinha_qtds(['3' => '2', '4' => '0', '5' => '-1', '6' => 'x', '7' => '51', '0' => '1', '8' => '50']), [3 => 2, 8 => 50]);
 checar('qtds lixo', lojinha_qtds('nao e array'), []);
+
+// InfinitePay
+checar('tag com cifrao', lojinha_ip_tag(' $minha-loja '), 'minha-loja');
+checar('tag com espaco', lojinha_ip_tag('minha loja'), null);
+checar('link deles', lojinha_ip_link(['ok' => true, 'url' => 'https://checkout.infinitepay.com.br/x?lenc=1']), 'https://checkout.infinitepay.com.br/x?lenc=1');
+checar('link de fora', lojinha_ip_link(['url' => 'https://infinitepay.io.golpe.com/x']), null);
+checar('link parecido', lojinha_ip_link(['url' => 'https://golpeinfinitepay.io/x']), null);
+$pg = ['success' => true, 'paid' => true, 'amount' => 1500, 'paid_amount' => 1500];
+checar('pago', lojinha_ip_confere($pg, 1500), true);
+checar('pago parcelado', lojinha_ip_confere(['paid_amount' => 1610] + $pg, 1500), true);
+checar('valor original diferente', lojinha_ip_confere(['amount' => 100] + $pg, 1500), false);
+checar('nao pago', lojinha_ip_confere(['paid' => false] + $pg, 1500), false);
+checar('sem resposta', lojinha_ip_confere([], 1500), false);
+checar('centavos', lojinha_ip_itens([['descricao' => 'Tubaina', 'qtd' => 3, 'preco' => '3.40'], ['descricao' => 'Agua', 'qtd' => 1, 'preco' => 2.5]])['centavos'], 1270);
 
 // Foto do produto: vira WebP de ate 600 px; o que nao e imagem e recusado
 if (function_exists('imagewebp')) {

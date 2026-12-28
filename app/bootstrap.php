@@ -101,3 +101,4 @@ require APP . '/promocao.php';
 require APP . '/alexa.php';
 require APP . '/avisos.php';
 require APP . '/lojinha.php';
+require APP . '/lojinha_infinitepay.php';
