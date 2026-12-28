@@ -73,7 +73,16 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
         <?php foreach ($contas as $c): ?>
             <li><div class="linha-cartao">
                 <div class="linha-topo"><span class="forte"><?= e($c['nome']) ?></span><span class="valor"><?= moeda($c['total']) ?></span></div>
-                <div class="linha-baixo"><span><?= (int) $c['n'] ?> compra(s)</span></div>
+                <details class="lj-compras" onsubmit="return confirm('Cancelar esta compra?')">
+                    <summary><?= (int) $c['n'] ?><?= $c['n'] == 1 ? ' compra' : ' compras' ?></summary>
+                    <?php foreach ($compras[(int) $c['id']] ?? [] as $p): ?>
+                        <div class="lj-compra">
+                            <div class="linha-topo"><span><?= e($resumo[(int) $p['id']] ?? '') ?></span><span class="valor"><?= moeda($p['total']) ?></span></div>
+                            <div class="linha-baixo"><span><?= data_fmt($p['criado_em'], true) ?></span>
+                                <?= $botao('cancelar', (int) $p['id'], 'Cancelar', 'link-perigo') ?></div>
+                        </div>
+                    <?php endforeach; ?>
+                </details>
                 <div class="lj-acoes">
                     <a class="botao" href="<?= e($c['cobrar']) ?>" target="_blank" rel="noopener">Cobrar no WhatsApp</a>
                     <?= $botao('recebi', (int) $c['id'], 'Recebi', 'botao botao-alt',

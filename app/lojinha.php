@@ -619,8 +619,13 @@ function rota_lojinha_admin(array $u, string $rota, string $m): void
         $ct['cobrar'] = lojinha_wa($ct['whatsapp'], $txt);
     }
     unset($ct);
-    ver('lojinha_admin', $base + ['aba' => '/lojinha', 'confirmar' => $confirmar,
-        'resumo' => lojinha_resumo_itens(array_column($confirmar, 'id')), 'contas' => $contas,
+    $abertos = q("SELECT id, cliente_id, total, criado_em FROM lojinha_pedidos WHERE status = 'aberto' ORDER BY criado_em DESC, id DESC");
+    $compras = [];
+    foreach ($abertos as $p) {
+        $compras[(int) $p['cliente_id']][] = $p;
+    }
+    ver('lojinha_admin', $base + ['aba' => '/lojinha', 'confirmar' => $confirmar, 'compras' => $compras,
+        'resumo' => lojinha_resumo_itens(array_merge(array_column($confirmar, 'id'), array_column($abertos, 'id'))), 'contas' => $contas,
         'automaticos' => q("SELECT b.*, c.nome FROM lojinha_cobrancas b LEFT JOIN lojinha_clientes c ON c.id = b.cliente_id
             WHERE b.status = 'revisar' OR b.status = 'paga' ORDER BY b.status = 'revisar' DESC, b.pago_em DESC LIMIT 15")], 'Lojinha');
 }
