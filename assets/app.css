@@ -1718,7 +1718,17 @@ form.enviando { opacity: .6; pointer-events: none; transition: opacity .15s ease
           padding: .7rem; border-radius: var(--raio); background: var(--vidro); border: 1px solid var(--vidro-borda);
           -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
 .lj-total { display: flex; justify-content: space-between; margin: .2rem 0; font-size: 1.05rem; }
-.lj-conta { display: flex; justify-content: space-between; color: inherit; }
+/* A conta em aberto: ambar, a cor de atencao do app, para nao parecer mais um cartao. */
+.lj-conta { display: flex; align-items: center; gap: .75rem; color: inherit; text-decoration: none;
+    background: linear-gradient(var(--tinta-ambar), var(--tinta-ambar)), var(--elevado);
+    border: 1.5px solid var(--ambar); transition: transform .15s ease-out; }
+.lj-conta:active { transform: scale(.98); }
+.lj-conta svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.lj-conta-icone { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--ambar); color: var(--elevado); }
+.lj-conta-icone svg { width: 24px; height: 24px; }
+.lj-conta-nome { flex: 1; font-weight: 600; }
+.lj-conta-valor { color: var(--ambar); font-size: 1.4rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lj-conta-seta { flex: none; width: 20px; height: 20px; color: var(--ambar); }
 .lj-codigo { width: 100%; font-family: ui-monospace, monospace; font-size: .75rem; word-break: break-all; }
 .lj-acoes { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .6rem; }
 .lj-acoes .botao { width: auto; padding: .5rem .9rem; font-size: .95rem; }
