@@ -97,6 +97,10 @@ function migracoes(): array
                        . ' ADD CONSTRAINT fk_pglote_nota FOREIGN KEY (nota_id)'
                        . ' REFERENCES notas (id) ON DELETE SET NULL',
         ],
+        // Quando a pessoa tocou em "Ja paguei".
+        'lojinha_pedidos' => [
+            'avisou_em' => 'DATETIME NULL AFTER criado_em',
+        ],
     ];
 }
 

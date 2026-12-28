@@ -35,7 +35,8 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
             <li><div class="linha-cartao">
                 <div class="linha-topo"><span class="forte"><?= e($p['nome']) ?></span><span class="valor"><?= moeda($p['total']) ?></span></div>
                 <div class="linha-baixo"><span><?= e($resumo[(int) $p['id']] ?? ($p['forma'] === 'conta' ? 'pagamento da conta' : '')) ?></span>
-                    <span><?= data_fmt($p['criado_em'], true) ?></span></div>
+                    <span>comprou <?= data_fmt($p['criado_em'], true) ?></span></div>
+                <?php if ($p['avisou_em']): ?><p class="ajuda">Avisou que pagou em <strong><?= data_fmt($p['avisou_em'], true) ?></strong></p><?php endif; ?>
                 <div class="lj-acoes">
                     <?= $botao('confirmar', (int) $p['id'], 'Caiu', 'botao') ?>
                     <?= $botao('nao_caiu', (int) $p['id'], 'Não caiu: vai para a conta') ?>

@@ -285,6 +285,7 @@ function lojinha_criar_pedido(int $cliente_id, string $forma, string $status, ar
             'total'      => $carrinho['total'],
             'txid'       => $txid,
             'criado_em'  => date('Y-m-d H:i:s'),
+            'avisou_em'  => $status === 'a_confirmar' ? date('Y-m-d H:i:s') : null,
         ]);
         foreach ($carrinho['itens'] as $i) {
             inserir('lojinha_pedido_itens', [
@@ -428,7 +429,7 @@ function rota_lojinha(string $rota, string $m): void
     }
 
     if ($rota === '/empresa/conta' && $m === 'GET') {
-        $pedidos = q("SELECT id, total, status, forma, criado_em FROM lojinha_pedidos
+        $pedidos = q("SELECT id, total, status, forma, criado_em, avisou_em FROM lojinha_pedidos
                       WHERE cliente_id = ? AND status IN ('aberto','a_confirmar') ORDER BY id DESC", [$cid]);
         $abertos = array_filter($pedidos, static fn (array $p): bool => $p['status'] === 'aberto');
         $total = round(array_sum(array_column($abertos, 'total')), 2);
@@ -449,9 +450,9 @@ function rota_lojinha(string $rota, string $m): void
         exigir_csrf();
         $txid = substr(preg_replace('/[^A-Za-z0-9]/', '', (string) ($_POST['txid'] ?? '')) ?? '', 0, 25);
         // So ate o pedido que estava na tela: o que entrou depois continua na conta.
-        exec_sql("UPDATE lojinha_pedidos SET status = 'a_confirmar', txid = ?
+        exec_sql("UPDATE lojinha_pedidos SET status = 'a_confirmar', txid = ?, avisou_em = ?
                   WHERE cliente_id = ? AND status = 'aberto' AND id <= ?",
-            [$txid ?: null, $cid, (int) ($_POST['ate'] ?? 0)]);
+            [$txid ?: null, date('Y-m-d H:i:s'), $cid, (int) ($_POST['ate'] ?? 0)]);
         flash('ok', 'Obrigado! Assim que o Pix aparecer no extrato, sua conta é zerada.');
         redirecionar('/empresa/conta');
     }
@@ -614,7 +615,7 @@ function lojinha_admin_acao(string $acao): void
             flash('ok', 'Pagamento confirmado.');
             return;
         case 'nao_caiu':
-            exec_sql("UPDATE lojinha_pedidos SET status = 'aberto' WHERE id = ? AND status = 'a_confirmar'", [$id]);
+            exec_sql("UPDATE lojinha_pedidos SET status = 'aberto', avisou_em = NULL WHERE id = ? AND status = 'a_confirmar'", [$id]);
             flash('ok', 'Voltou para a conta da pessoa.');
             return;
         case 'cancelar':

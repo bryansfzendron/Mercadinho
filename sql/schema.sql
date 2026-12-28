@@ -606,6 +606,8 @@ CREATE TABLE IF NOT EXISTS lojinha_pedidos (
     -- O txid do codigo Pix: ajuda a achar o pagamento no extrato.
     txid        VARCHAR(25)   NULL,
     criado_em   DATETIME      NOT NULL,
+    -- Quando a pessoa tocou em "Ja paguei"; pago_em e quando o dono confirmou.
+    avisou_em   DATETIME      NULL,
     pago_em     DATETIME      NULL,
     PRIMARY KEY (id),
     KEY ix_lojinha_ped_cli (cliente_id, status),

@@ -115,7 +115,7 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
                 <div class="linha-topo"><span><?= data_fmt($p['criado_em'], true) ?></span>
                     <span class="valor"><?= moeda($p['total']) ?></span></div>
                 <div class="linha-baixo"><span><?= e($resumo[(int) $p['id']] ?? '') ?></span>
-                    <?php if ($p['status'] === 'a_confirmar'): ?><span class="selo">pago, a confirmar</span><?php endif; ?>
+                    <?php if ($p['status'] === 'a_confirmar'): ?><span class="selo">pago<?= $p['avisou_em'] ? ' em ' . data_fmt($p['avisou_em'], true) : '' ?>, a confirmar</span><?php endif; ?>
                 </div>
             </div></li>
             <?php endforeach; ?>
