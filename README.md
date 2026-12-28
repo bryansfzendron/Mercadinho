@@ -2021,7 +2021,8 @@ Os produtos que vão para o trabalho, fora do TouchPay (`app/lojinha.php`).
   já pode usar os dois, sem aprovação.
 - **O dono** (`lojinha_dono_id` no config.php) cuida de tudo em **Loja › Lojinha**:
   confirma os Pix no extrato, cobra a conta pelo WhatsApp (mensagem pronta com o Pix do
-  total), manda o link pessoal e lança produtos e estoque.
+  total), manda o link pessoal e lança produtos, fotos e estoque. A foto vira WebP de até
+  600 px em `/fotos-lojinha` (fora do git, só no servidor).
 - Celular novo: a pessoa digita de novo o nome e o WhatsApp; batendo o número e o primeiro
   nome, entra na conta dela (entre colegas, é o bastante). Também dá para entrar pelo link
   que o dono manda (`/empresa/entrar/TOKEN`, não é de uso único porque o WhatsApp abre o link

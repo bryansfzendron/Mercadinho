@@ -63,5 +63,23 @@ checar('zap curto', lojinha_whatsapp('91234-5678'), null);
 checar('qtds validas', lojinha_qtds(['3' => '2', '4' => '0', '5' => '-1', '6' => 'x', '7' => '51', '0' => '1', '8' => '50']), [3 => 2, 8 => 50]);
 checar('qtds lixo', lojinha_qtds('nao e array'), []);
 
+// Foto do produto: vira WebP de ate 600 px; o que nao e imagem e recusado
+if (function_exists('imagewebp')) {
+    $tmp = tempnam(sys_get_temp_dir(), 'lj');
+    $g = imagecreatetruecolor(1200, 800);
+    imagejpeg($g, $tmp);
+    $t = getimagesizefromstring((string) lojinha_foto_webp($tmp));
+    checar('foto reduzida', [$t[0], $t[1], $t['mime']], [600, 400, 'image/webp']);
+    // O mesmo JPEG com EXIF "girar 90 graus" (Orientation 6) tem de sair em pe.
+    $exif = "Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
+    $jpg = file_get_contents($tmp);
+    file_put_contents($tmp, substr($jpg, 0, 2) . "\xFF\xE1" . pack('n', strlen($exif) + 2) . $exif . substr($jpg, 2));
+    $t = getimagesizefromstring((string) lojinha_foto_webp($tmp));
+    checar('foto em pe', [$t[0], $t[1]], [400, 600]);
+    file_put_contents($tmp, '<?php echo 1;');
+    checar('foto que nao e imagem', lojinha_foto_webp($tmp), null);
+    unlink($tmp);
+}
+
 echo $falhou ? "\n$falhou falha(s), $ok ok\n" : "OK ($ok checagens)\n";
 exit($falhou ? 1 : 0);

@@ -124,14 +124,17 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
     <?php if (!$itens): ?>
         <p class="ajuda">Nenhum produto ainda: marque abaixo os que você leva.</p>
     <?php else: ?>
-        <form method="post" action="/lojinha">
+        <form method="post" action="/lojinha" enctype="multipart/form-data" id="lj-itens">
             <?= csrf_campo() ?>
             <input type="hidden" name="acao" value="itens_salvar">
             <input type="hidden" name="volta" value="/lojinha/produtos">
             <ul class="lista">
             <?php foreach ($itens as $i): $iid = (int) $i['id']; ?>
                 <li><div class="linha-cartao">
-                    <div class="linha-topo"><span class="forte <?= $i['ativo'] ? '' : 'riscado' ?>"><?= e($i['descricao']) ?></span>
+                    <div class="linha-topo">
+                        <label class="lj-foto"><?php if ($i['imagem']): ?><img src="<?= e($i['imagem']) ?>" alt="" loading="lazy"><?php endif; ?><span>Foto</span>
+                            <input type="file" name="foto[<?= $iid ?>]" accept="image/jpeg,image/png,image/webp" aria-label="Foto de <?= e($i['descricao']) ?>"></label>
+                        <span class="forte lj-nome <?= $i['ativo'] ? '' : 'riscado' ?>"><?= e($i['descricao']) ?></span>
                         <span class="valor <?= $i['estoque'] < 0 ? 'lj-negativo' : '' ?>"><?= (int) $i['estoque'] ?> em estoque</span></div>
                     <div class="lj-campos">
                         <label>Preço <input name="item[<?= $iid ?>][preco]" inputmode="decimal" value="<?= e(number_format((float) $i['preco'], 2, ',', '')) ?>"></label>
@@ -141,9 +144,19 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
                 </div></li>
             <?php endforeach; ?>
             </ul>
-            <p class="ajuda">“Chegou” soma ao estoque (use negativo para corrigir uma contagem).</p>
+            <p class="ajuda">Toque em “Foto” para tirar ou trocar a foto; ela só vale depois de Salvar tudo. “Chegou” soma ao estoque (use negativo para corrigir uma contagem).</p>
             <div class="lj-fim"><button class="botao" type="submit">Salvar tudo</button></div>
         </form>
+        <script>
+        // Mostra a foto escolhida antes de salvar.
+        document.getElementById('lj-itens').addEventListener('change', function (ev) {
+            var f = ev.target.type === 'file' && ev.target.files[0];
+            if (!f) return;
+            var l = ev.target.closest('.lj-foto'), im = l.querySelector('img');
+            if (!im) { im = document.createElement('img'); im.alt = ''; l.prepend(im); }
+            im.src = URL.createObjectURL(f);
+        });
+        </script>
     <?php endif; ?>
 
     <h2>Adicionar do catálogo do TouchPay</h2>
@@ -232,12 +245,13 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
 
     <details class="cartao">
         <summary>Produto que não está no TouchPay</summary>
-        <form method="post" action="/lojinha">
+        <form method="post" action="/lojinha" enctype="multipart/form-data">
             <?= csrf_campo() ?>
             <input type="hidden" name="acao" value="item_novo">
             <input type="hidden" name="volta" value="/lojinha/produtos">
             <label>Nome <input name="descricao" required maxlength="255"></label>
             <label>Preço <input name="preco" inputmode="decimal" required placeholder="0,00"></label>
+            <label>Foto (opcional) <input type="file" name="foto" accept="image/jpeg,image/png,image/webp"></label>
             <button class="botao" type="submit">Adicionar</button>
         </form>
     </details>

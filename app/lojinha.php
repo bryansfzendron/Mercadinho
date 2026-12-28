@@ -460,6 +460,65 @@ function rota_lojinha(string $rota, string $m): void
 }
 
 // ---------------------------------------------------------------------
+// Fotos dos produtos: /fotos-lojinha (fora do git, so existe no servidor)
+// ---------------------------------------------------------------------
+
+/** Qualquer JPG, PNG ou WebP vira WebP de ate 600 px, em pe e sem os metadados. Nao e imagem: null. */
+function lojinha_foto_webp(string $arquivo): ?string
+{
+    $t = @getimagesize($arquivo);
+    $abrir = [IMAGETYPE_JPEG => 'imagecreatefromjpeg', IMAGETYPE_PNG => 'imagecreatefrompng',
+        IMAGETYPE_WEBP => 'imagecreatefromwebp'][$t[2] ?? 0] ?? null;
+    if (!$abrir || $t[0] * $t[1] > 60000000) {
+        return null;
+    }
+    $img = @$abrir($arquivo);
+    if (!$img) {
+        return null;
+    }
+    [$l, $a] = [imagesx($img), imagesy($img)];
+    $f = min(1, 600 / max($l, $a));
+    [$nl, $na] = [max(1, (int) round($l * $f)), max(1, (int) round($a * $f))];
+    $nova = imagecreatetruecolor($nl, $na);
+    imagefill($nova, 0, 0, imagecolorallocate($nova, 255, 255, 255));
+    imagecopyresampled($nova, $img, 0, 0, 0, 0, $nl, $na, $l, $a);
+    // O celular grava a foto deitada e anota no EXIF como girar.
+    $exif = $t[2] === IMAGETYPE_JPEG && function_exists('exif_read_data') ? @exif_read_data($arquivo) : [];
+    $giro = [3 => 180, 6 => -90, 8 => 90][$exif['Orientation'] ?? 0] ?? 0;
+    if ($giro) {
+        $nova = imagerotate($nova, $giro, 0);
+    }
+    ob_start();
+    imagewebp($nova, null, 80);
+    return ob_get_clean() ?: null;
+}
+
+/** Grava a foto enviada para o produto e apaga a anterior. Sem foto escolhida: null. */
+function lojinha_foto_salvar(int $item_id, string $tmp, int $erro): ?bool
+{
+    if ($erro === UPLOAD_ERR_NO_FILE) {
+        return null;
+    }
+    $item = q1('SELECT imagem FROM lojinha_itens WHERE id = ?', [$item_id]);
+    $webp = $item && $erro === UPLOAD_ERR_OK && is_uploaded_file($tmp) ? lojinha_foto_webp($tmp) : null;
+    if ($webp === null) {
+        return false;
+    }
+    $raiz = dirname(APP);
+    // Nome novo a cada troca: o navegador nao mostra a foto velha do cache.
+    $url = '/fotos-lojinha/' . $item_id . '-' . bin2hex(random_bytes(4)) . '.webp';
+    if ((!is_dir($raiz . '/fotos-lojinha') && !mkdir($raiz . '/fotos-lojinha', 0755))
+        || file_put_contents($raiz . $url, $webp) === false) {
+        return false;
+    }
+    exec_sql('UPDATE lojinha_itens SET imagem = ? WHERE id = ?', [$url, $item_id]);
+    if (preg_match('#^/fotos-lojinha/[a-z0-9-]+\.webp$#', (string) $item['imagem'])) {
+        @unlink($raiz . $item['imagem']);
+    }
+    return true;
+}
+
+// ---------------------------------------------------------------------
 // Rotas do dono: /lojinha
 // ---------------------------------------------------------------------
 
@@ -609,8 +668,11 @@ function lojinha_admin_acao(string $acao): void
         case 'item_novo':
             $desc = trim((string) ($_POST['descricao'] ?? ''));
             if ($desc !== '') {
-                inserir('lojinha_itens', ['descricao' => $desc, 'preco' => max(0, num_br($_POST['preco'] ?? 0)), 'estoque' => 0]);
-                flash('ok', 'Adicionado. Lance o estoque.');
+                $id = inserir('lojinha_itens', ['descricao' => $desc, 'preco' => max(0, num_br($_POST['preco'] ?? 0)), 'estoque' => 0]);
+                $foto = lojinha_foto_salvar($id, (string) ($_FILES['foto']['tmp_name'] ?? ''), (int) ($_FILES['foto']['error'] ?? UPLOAD_ERR_NO_FILE));
+                $foto === false
+                    ? flash('erro', 'Produto adicionado, mas a foto não deu certo: use JPG, PNG ou WebP.')
+                    : flash('ok', 'Adicionado. Lance o estoque.');
             }
             return;
         case 'itens_salvar':
@@ -623,7 +685,20 @@ function lojinha_admin_acao(string $acao): void
                     max(0, num_br($f['preco'] ?? 0)), (int) ($f['mais'] ?? 0), empty($f['ativo']) ? 0 : 1, (int) $iid,
                 ]);
             }
-            flash('ok', $n ? 'Tudo salvo (' . $n . ($n === 1 ? ' produto mudou).' : ' produtos mudaram).') : 'Nada mudou.');
+            $fotos = 0;
+            $ruins = 0;
+            foreach (is_array($_FILES['foto']['error'] ?? null) ? $_FILES['foto']['error'] : [] as $iid => $erro) {
+                $r = lojinha_foto_salvar((int) $iid, (string) $_FILES['foto']['tmp_name'][$iid], (int) $erro);
+                $fotos += $r === true ? 1 : 0;
+                $ruins += $r === false ? 1 : 0;
+            }
+            if ($ruins) {
+                flash('erro', $ruins . ' foto(s) não deram certo: use JPG, PNG ou WebP. O resto foi salvo.');
+                return;
+            }
+            $txt = array_filter([$n ? $n . ($n === 1 ? ' produto mudou' : ' produtos mudaram') : '',
+                $fotos ? $fotos . ($fotos === 1 ? ' foto nova' : ' fotos novas') : '']);
+            flash('ok', $txt ? 'Tudo salvo (' . implode(', ', $txt) . ').' : 'Nada mudou.');
             return;
     }
 }

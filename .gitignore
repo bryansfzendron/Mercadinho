@@ -1,6 +1,9 @@
 # Credenciais: banco, token do n8n e token do setup. NUNCA versionar.
 /app/config.php
 
+# Fotos dos produtos da lojinha: enviadas pelo app, so existem no servidor
+/fotos-lojinha/
+
 # Logs e temporários do servidor
 /logs/
 *.log
