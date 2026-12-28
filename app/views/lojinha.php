@@ -150,6 +150,7 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
     <a class="botao botao-alt" href="/empresa">Voltar à lojinha</a>
 
 <?php elseif ($tela === 'conta'): ?>
+    <a class="botao botao-alt lj-voltar" href="/empresa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Voltar às compras</a>
     <h1>Minha conta</h1>
     <?php if (!$pedidos): ?>
         <div class="cartao"><p>Nada em aberto. Obrigado!</p></div>
@@ -185,5 +186,7 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
             <?php endif; ?>
         <?php endif; ?>
     <?php endif; ?>
-    <p class="acoes"><a href="/empresa">Voltar às compras</a></p>
+    <?php if (count($pedidos) > 4): // lista longa: o botao de cima ja saiu da tela ?>
+        <a class="botao botao-alt lj-voltar" href="/empresa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Voltar às compras</a>
+    <?php endif; ?>
 <?php endif; ?>
