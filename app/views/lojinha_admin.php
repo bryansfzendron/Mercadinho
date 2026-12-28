@@ -140,14 +140,29 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
                         <label>Preço <input name="item[<?= $iid ?>][preco]" inputmode="decimal" value="<?= e(number_format((float) $i['preco'], 2, ',', '')) ?>"></label>
                         <label>Chegou (+) <input name="item[<?= $iid ?>][mais]" type="number" inputmode="numeric" value="0"></label>
                         <label class="caixa-marcar"><input type="checkbox" name="item[<?= $iid ?>][ativo]" value="1" <?= $i['ativo'] ? 'checked' : '' ?>><span>À venda</span></label>
+                        <label class="caixa-marcar"><input type="checkbox" name="excluir[]" value="<?= $iid ?>"><span>Excluir</span></label>
                     </div>
                 </div></li>
             <?php endforeach; ?>
             </ul>
             <p class="ajuda">Toque em “Foto” para tirar ou trocar a foto; ela só vale depois de Salvar tudo. “Chegou” soma ao estoque (use negativo para corrigir uma contagem).</p>
-            <div class="lj-fim"><button class="botao" type="submit">Salvar tudo</button></div>
+            <div class="lj-fim"><button class="botao" type="submit">Salvar tudo</button>
+                <button class="botao botao-alt" type="submit" name="acao" value="itens_excluir" id="lj-excluir" hidden></button></div>
         </form>
         <script>
+        (function () {
+            var form = document.getElementById('lj-itens'), b = document.getElementById('lj-excluir');
+            function contar() {
+                var n = form.querySelectorAll('[name="excluir[]"]:checked').length;
+                b.hidden = !n;
+                b.textContent = 'Excluir ' + n + (n === 1 ? ' produto' : ' produtos');
+            }
+            form.addEventListener('change', contar);
+            window.addEventListener('pageshow', contar);
+            b.addEventListener('click', function (ev) {
+                if (!confirm(b.textContent + '? Não dá para desfazer. As contas e o histórico continuam iguais.')) ev.preventDefault();
+            });
+        })();
         // Mostra a foto escolhida antes de salvar.
         document.getElementById('lj-itens').addEventListener('change', function (ev) {
             var f = ev.target.type === 'file' && ev.target.files[0];

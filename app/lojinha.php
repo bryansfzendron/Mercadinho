@@ -512,10 +512,16 @@ function lojinha_foto_salvar(int $item_id, string $tmp, int $erro): ?bool
         return false;
     }
     exec_sql('UPDATE lojinha_itens SET imagem = ? WHERE id = ?', [$url, $item_id]);
-    if (preg_match('#^/fotos-lojinha/[a-z0-9-]+\.webp$#', (string) $item['imagem'])) {
-        @unlink($raiz . $item['imagem']);
-    }
+    lojinha_foto_apagar((string) $item['imagem']);
     return true;
+}
+
+/** So apaga o que o app enviou: a imagem que veio do TouchPay e um link de fora. */
+function lojinha_foto_apagar(string $url): void
+{
+    if (preg_match('#^/fotos-lojinha/[a-z0-9-]+\.webp$#', $url)) {
+        @unlink(dirname(APP) . $url);
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -674,6 +680,18 @@ function lojinha_admin_acao(string $acao): void
                     ? flash('erro', 'Produto adicionado, mas a foto não deu certo: use JPG, PNG ou WebP.')
                     : flash('ok', 'Adicionado. Lance o estoque.');
             }
+            return;
+        case 'itens_excluir':
+            // O pedido guarda nome e preco proprios (item_id vira NULL): conta e historico nao mudam.
+            $n = 0;
+            foreach (array_unique(array_map('intval', (array) ($_POST['excluir'] ?? []))) as $iid) {
+                $item = q1('SELECT imagem FROM lojinha_itens WHERE id = ?', [$iid]);
+                if ($item && exec_sql('DELETE FROM lojinha_itens WHERE id = ?', [$iid])) {
+                    lojinha_foto_apagar((string) $item['imagem']);
+                    $n++;
+                }
+            }
+            flash($n ? 'ok' : 'erro', $n ? $n . ($n === 1 ? ' produto excluído.' : ' produtos excluídos.') : 'Marque pelo menos um produto.');
             return;
         case 'itens_salvar':
             $n = 0;
