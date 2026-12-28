@@ -1,7 +1,7 @@
 <?php
 /**
  * /empresa — a tela de quem compra na lojinha (app/lojinha.php).
- * @var string $tela fechada | cadastro | catalogo | pix | conta
+ * @var string $tela fechada | cadastro | catalogo | pix | retorno | conta
  */
 $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
 ?>
@@ -103,6 +103,23 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
         <button class="botao" type="submit">Já paguei</button>
     </form>
     <p class="acoes"><a href="/empresa">Voltar</a></p>
+
+<?php elseif ($tela === 'retorno' && $cobranca): ?>
+    <h1>Pagamento confirmado</h1>
+    <div class="cartao">
+        <div class="linha-topo lj-total"><strong>Pago</strong><strong><?= moeda($cobranca['centavos'] / 100) ?></strong></div>
+        <p class="ajuda"><?= data_fmt($cobranca['pago_em'], true) ?></p>
+        <p><?= $cobranca['tipo'] === 'conta' ? 'Sua conta foi quitada. Obrigado!' : 'Tudo certo, pode pegar o seu produto. Obrigado!' ?></p>
+    </div>
+    <a class="botao" href="/empresa">Voltar à lojinha</a>
+
+<?php elseif ($tela === 'retorno'): ?>
+    <h1><?= $de_novo ? 'Confirmando seu pagamento…' : 'Ainda sem confirmação' ?></h1>
+    <div class="cartao"><p><?= $de_novo
+        ? 'Costuma levar alguns segundos. Pode deixar esta página aberta.'
+        : 'Se você já pagou, não pague de novo: a confirmação entra sozinha assim que chegar. Se demorar, fale com o dono da lojinha.' ?></p></div>
+    <?php if ($de_novo): ?><script>setTimeout(function () { location.replace(<?= json_encode($de_novo, JSON_HEX_TAG | JSON_HEX_AMP) ?>); }, 5000);</script><?php endif; ?>
+    <a class="botao botao-alt" href="/empresa">Voltar à lojinha</a>
 
 <?php elseif ($tela === 'conta'): ?>
     <h1>Minha conta</h1>

@@ -245,8 +245,10 @@ function rota_lojinha_retorno(): never
         error_log('lojinha infinitepay: ' . $e->getMessage());
         $c = null;
     }
-    $c
-        ? flash('ok', 'Pagamento de ' . moeda($c['centavos'] / 100) . ' confirmado. Obrigado!')
-        : flash('erro', 'Ainda não recebemos a confirmação do pagamento. Se você já pagou, não pague de novo: ela costuma chegar sozinha.');
-    redirecionar(['teste' => '/lojinha/pix', 'conta' => '/empresa/conta'][$c['tipo'] ?? ''] ?? '/empresa');
+    // Sem confirmacao ainda: a propria pagina tenta de novo, ate 10 vezes.
+    $n = (int) $t('n');
+    $de_novo = !$c && $t('order_nsu') !== '' && $n < 10
+        ? '/empresa/retorno?' . http_build_query(['order_nsu' => $t('order_nsu'), 'transaction_nsu' => $t('transaction_nsu'),
+            'slug' => $t('slug'), 'n' => $n + 1]) : null;
+    ver('lojinha', ['tela' => 'retorno', 'cobranca' => $c, 'de_novo' => $de_novo], $c ? 'Pagamento confirmado' : 'Confirmando');
 }
