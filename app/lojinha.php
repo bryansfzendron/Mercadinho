@@ -656,6 +656,17 @@ function lojinha_admin_acao(string $acao): void
                       ON DUPLICATE KEY UPDATE infinite_tag = VALUES(infinite_tag)", [$tag]);
             flash('ok', $tag === '' ? 'Confirmação automática desligada.' : 'Confirmação automática ligada. Faça agora o teste de R$ 1,00.');
             return;
+        case 'ip_chave':
+            $chave = trim((string) ($_POST['infinite_chave'] ?? ''));
+            if (!empty($_POST['apagar'])) {
+                $chave = '';
+            } elseif (!preg_match('/^inchk_[A-Za-z0-9_-]{10,90}$/', $chave)) {
+                flash('erro', 'Essa chave não parece certa: ela começa com inchk_.');
+                return;
+            }
+            exec_sql('UPDATE lojinha_config SET infinite_chave = ? WHERE id = 1', [$chave]);
+            flash('ok', $chave === '' ? 'Chave apagada: o checkout volta a pedir o endereço.' : 'Chave salva: o checkout não pede mais o endereço.');
+            return;
         case 'ip_testar':
             $url = lojinha_ip_cobrar('teste', null, [['descricao' => 'Teste da lojinha', 'qtd' => 1, 'preco' => 1]], []);
             if ($url) {

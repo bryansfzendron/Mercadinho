@@ -103,6 +103,7 @@ function migracoes(): array
         ],
         'lojinha_config' => [
             'infinite_tag' => "VARCHAR(60) NOT NULL DEFAULT '' AFTER pix_cidade",
+            'infinite_chave' => "VARCHAR(100) NOT NULL DEFAULT '' AFTER infinite_tag",
         ],
     ];
 }

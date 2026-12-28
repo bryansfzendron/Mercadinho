@@ -12,8 +12,9 @@ declare(strict_types=1);
  * link de R$ 1,00 com ela e com o numero de uma cobranca daqui. Por isso so
  * vale o que o /payment_check confirma E com o valor original igual ao nosso.
  *
- * Sem chave de API o link nao vence e aceita mais de um pagamento: o que
- * sobrar vira "revisar" e aparece para o dono, nunca some calado.
+ * A chave de API e opcional: com ela o link nao pede endereco e aceita um
+ * pagamento so. Sem ela aceita mais de um: o que sobrar vira "revisar" e
+ * aparece para o dono, nunca some calado.
  *
  * Estados da cobranca: aberta | paga | revisar
  */
@@ -75,7 +76,7 @@ function lojinha_ip_ok(): bool
     return (lojinha_config()['infinite_tag'] ?? '') !== '';
 }
 
-function lojinha_ip_post(string $caminho, array $corpo): array
+function lojinha_ip_post(string $caminho, array $corpo, string $chave = ''): array
 {
     $ch = curl_init(LOJINHA_IP_API . $caminho);
     curl_setopt_array($ch, [
@@ -84,7 +85,8 @@ function lojinha_ip_post(string $caminho, array $corpo): array
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_CONNECTTIMEOUT => 5,
         CURLOPT_TIMEOUT        => 12,
-        CURLOPT_HTTPHEADER     => ['Content-Type: application/json', 'Accept: application/json'],
+        CURLOPT_HTTPHEADER     => array_merge(['Content-Type: application/json', 'Accept: application/json'],
+            $chave !== '' ? ['X-Api-Key: ' . $chave] : []),
     ]);
     $txt = curl_exec($ch);
     $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -121,7 +123,13 @@ function lojinha_ip_cobrar(string $tipo, ?array $cliente, array $itens, array $g
     if ($cliente) {
         $corpo['customer'] = ['name' => $cliente['nome'], 'phone_number' => '+' . $cliente['whatsapp']];
     }
-    $r = lojinha_ip_post('/links', $corpo);
+    $chave = (string) (lojinha_config()['infinite_chave'] ?? '');
+    $r = $chave === '' ? [] : lojinha_ip_post('/links',
+        $corpo + ['options' => ['require_delivery_address' => false, 'single_payment' => true]], $chave);
+    // Chave apagada ou de outra conta: melhor o link que pede endereco do que nenhum.
+    if (lojinha_ip_link($r) === null) {
+        $r = lojinha_ip_post('/links', $corpo);
+    }
     $url = lojinha_ip_link($r);
     if ($url === null) {
         error_log('lojinha infinitepay: /links sem link, campos: ' . implode(',', array_keys($r)));

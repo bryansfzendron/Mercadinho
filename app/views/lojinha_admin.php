@@ -95,7 +95,16 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
         <button class="botao" type="submit">Salvar</button>
         <p class="ajuda">Antes, ligue “Habilitar checkout integrado” nas Configurações do Checkout da InfinitePay. Deixe vazio para desligar e voltar ao Pix comum.</p>
     </form>
-    <?php if ($tag !== ''): ?>
+    <?php if ($tag !== ''): $tem_chave = ($cfg['infinite_chave'] ?? '') !== ''; ?>
+        <form method="post" action="/lojinha" class="cartao">
+            <?= csrf_campo() ?>
+            <input type="hidden" name="acao" value="ip_chave">
+            <input type="hidden" name="volta" value="/lojinha/pix">
+            <label>Chave de API <input name="infinite_chave" type="password" maxlength="100" autocomplete="off" placeholder="<?= $tem_chave ? 'salva; cole outra para trocar' : 'inchk_…' ?>"></label>
+            <button class="botao" type="submit">Salvar chave</button>
+            <?php if ($tem_chave): ?><button class="link-perigo" type="submit" name="apagar" value="1">Apagar chave</button><?php endif; ?>
+            <p class="ajuda">É ela que tira o pedido de endereço do checkout. Crie nas Configurações do Checkout da InfinitePay, na mesma conta da InfiniteTag.</p>
+        </form>
         <?= $botao('ip_testar', 0, 'Testar com R$ 1,00') ?>
         <p class="ajuda">O teste é uma cobrança de verdade: pague com Pix e veja se aparece em Pedidos. Dá para estornar no app da InfinitePay.</p>
     <?php endif; ?>

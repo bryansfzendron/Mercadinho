@@ -640,6 +640,8 @@ CREATE TABLE IF NOT EXISTS lojinha_config (
     pix_cidade  VARCHAR(15)  NOT NULL,
     -- InfiniteTag, sem o $. Preenchida, o Pix passa a ser confirmado sozinho.
     infinite_tag VARCHAR(60) NOT NULL DEFAULT '',
+    -- Chave de API (inchk_...), opcional: so com ela da para nao pedir endereco.
+    infinite_chave VARCHAR(100) NOT NULL DEFAULT '',
     PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

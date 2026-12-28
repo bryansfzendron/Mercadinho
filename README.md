@@ -2030,7 +2030,8 @@ Os produtos que vão para o trabalho, fora do TouchPay (`app/lojinha.php`).
 - Pix estático: ninguém avisa que caiu, por isso o pedido fica *a confirmar* até o dono ver no
   extrato. Para confirmar sozinho, seria preciso uma API de Pix com webhook (Mercado Pago, Efí).
 - Com a InfiniteTag salva na aba Pix, o Pix sai pelo Checkout Integrado da InfinitePay e a baixa
-  é automática (`app/lojinha_infinitepay.php`, tabela `lojinha_cobrancas`). O aviso não tem
+  é automática (`app/lojinha_infinitepay.php`, tabela `lojinha_cobrancas`). A chave de API é
+  opcional: com ela o checkout não pede endereço e cada link aceita um pagamento só. O aviso não tem
   assinatura: só vale o que o `/payment_check` confirma e com o valor original igual ao da
   cobrança. Se a InfinitePay falhar, a pessoa cai no Pix comum. Pagamento repetido ou de conta já
   quitada aparece em Pedidos para o dono conferir.
