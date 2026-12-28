@@ -389,7 +389,7 @@ function rota_lojinha(string $rota, string $m): void
         // ponytail: cadastro aberto e sem limite de tentativas, e ja anota na conta (pedido do dono);
         // se aparecer abuso, volta a aprovacao.
         $id = inserir('lojinha_clientes', ['nome' => $nome, 'whatsapp' => $zap, 'aprovado' => 1,
-            'criado_em' => date('Y-m-d H:i:s')]);
+            'email' => lojinha_email($_POST['email'] ?? ''), 'criado_em' => date('Y-m-d H:i:s')]);
         lojinha_lembrar(lojinha_novo_token($id));
         redirecionar('/empresa');
     }
@@ -421,6 +421,7 @@ function rota_lojinha(string $rota, string $m): void
             flash('ok', 'Anotado na sua conta: ' . moeda($car['total']) . '.');
             redirecionar('/empresa');
         }
+        $c = lojinha_guardar_email($c);
         if ($url = lojinha_ip_cobrar('compra', $c, $car['itens'], $car['itens'])) {
             redirecionar($url);
         }
@@ -469,6 +470,7 @@ function rota_lojinha(string $rota, string $m): void
         exigir_csrf();
         $abertos = q("SELECT id, total FROM lojinha_pedidos WHERE cliente_id = ? AND status = 'aberto'", [$cid]);
         $total = round(array_sum(array_column($abertos, 'total')), 2);
+        $c = lojinha_guardar_email($c);
         $url = lojinha_ip_cobrar('conta', $c, [['descricao' => 'Conta na lojinha', 'qtd' => 1, 'preco' => $total]],
             array_map('intval', array_column($abertos, 'id')));
         if ($url) {

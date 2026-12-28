@@ -65,6 +65,9 @@ checar('qtds validas', lojinha_qtds(['3' => '2', '4' => '0', '5' => '-1', '6' =>
 checar('qtds lixo', lojinha_qtds('nao e array'), []);
 
 // InfinitePay
+checar('email', lojinha_email(' Ana@Exemplo.com '), 'ana@exemplo.com');
+checar('email ruim', lojinha_email('ana@'), null);
+checar('email lixo', lojinha_email(['x']), null);
 checar('tag com cifrao', lojinha_ip_tag(' $minha-loja '), 'minha-loja');
 checar('tag com espaco', lojinha_ip_tag('minha loja'), null);
 checar('link deles', lojinha_ip_link(['ok' => true, 'url' => 'https://checkout.infinitepay.com.br/x?lenc=1']), 'https://checkout.infinitepay.com.br/x?lenc=1');

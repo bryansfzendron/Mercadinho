@@ -20,6 +20,11 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
         <label>WhatsApp com DDD
             <input name="whatsapp" type="tel" required inputmode="tel" autocomplete="tel" placeholder="(11) 91234-5678">
         </label>
+        <?php if (lojinha_ip_ok()): ?>
+        <label>E-mail (opcional)
+            <input name="email" type="email" maxlength="120" inputmode="email" autocomplete="email">
+        </label>
+        <?php endif; ?>
         <button class="botao" type="submit">Entrar</button>
         <p class="ajuda">Trocou de celular? É só digitar o mesmo nome e WhatsApp de antes.</p>
     </form>
@@ -57,6 +62,9 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
         </ul>
         <div class="lj-fim">
             <p class="lj-total"><span id="lj-itens">Toque em + para adicionar</span> <strong id="lj-total">R$ 0,00</strong></p>
+            <?php if (lojinha_ip_ok() && !$cliente['email']): ?>
+                <label class="lj-email">E-mail <input name="email" type="email" maxlength="120" inputmode="email" autocomplete="email" placeholder="só na primeira vez"></label>
+            <?php endif; ?>
             <?php if (lojinha_pix_ok() || lojinha_ip_ok()): ?>
                 <button class="botao" type="submit" name="acao" value="pix" disabled>Pagar com Pix</button>
             <?php endif; ?>
@@ -145,6 +153,7 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
             <?php if ($auto): ?>
                 <form method="post" action="/empresa/conta/pagar">
                     <?= csrf_campo() ?>
+                    <?php if (!$cliente['email']): ?><label class="lj-email">E-mail <input name="email" type="email" maxlength="120" inputmode="email" autocomplete="email" placeholder="só na primeira vez"></label><?php endif; ?>
                     <button class="botao" type="submit">Pagar com Pix</button>
                     <p class="ajuda">Abre a página da InfinitePay. Depois de pagar, sua conta é zerada sozinha.</p>
                 </form>

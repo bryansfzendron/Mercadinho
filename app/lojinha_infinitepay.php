@@ -67,9 +67,26 @@ function lojinha_ip_itens(array $itens): array
     return ['itens' => $r, 'centavos' => $soma];
 }
 
+/** E-mail digitado, ou null se nao parece um. */
+function lojinha_email(mixed $v): ?string
+{
+    $v = is_string($v) ? mb_strtolower(trim($v)) : '';
+    return strlen($v) <= 120 && filter_var($v, FILTER_VALIDATE_EMAIL) ? $v : null;
+}
+
 // ---------------------------------------------------------------------
 // Cobrar
 // ---------------------------------------------------------------------
+
+/** Guarda o e-mail que veio junto do "Pagar", para o checkout nao pedir de novo. */
+function lojinha_guardar_email(array $cliente): array
+{
+    if ($email = lojinha_email($_POST['email'] ?? '')) {
+        exec_sql('UPDATE lojinha_clientes SET email = ? WHERE id = ?', [$email, $cliente['id']]);
+        $cliente['email'] = $email;
+    }
+    return $cliente;
+}
 
 function lojinha_ip_ok(): bool
 {
@@ -121,7 +138,8 @@ function lojinha_ip_cobrar(string $tipo, ?array $cliente, array $itens, array $g
         'redirect_url' => lojinha_url('/empresa/retorno'),
         'webhook_url'  => lojinha_url('/api/lojinha/infinitepay')];
     if ($cliente) {
-        $corpo['customer'] = ['name' => $cliente['nome'], 'phone_number' => '+' . $cliente['whatsapp']];
+        $corpo['customer'] = array_filter(['name' => $cliente['nome'], 'phone_number' => '+' . $cliente['whatsapp'],
+            'email' => $cliente['email'] ?? null]);
     }
     $chave = (string) (lojinha_config()['infinite_chave'] ?? '');
     $r = $chave === '' ? [] : lojinha_ip_post('/links',
