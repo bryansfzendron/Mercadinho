@@ -45,7 +45,9 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
     <?php else: ?>
     <form method="post" action="/empresa/pedido" id="lj-form">
         <?= csrf_campo() ?>
-        <ul class="lista">
+        <input type="search" id="lj-busca" placeholder="Buscar produto" aria-label="Buscar produto" autocomplete="off" enterkeyhint="search">
+        <p class="ajuda" id="lj-nada" role="status" hidden>Nenhum produto com esse nome.</p>
+        <ul class="lista" id="lj-itens-lista">
             <?php foreach ($itens as $i): ?>
             <li><div class="linha-cartao lj-item">
                 <?php if ($i['imagem']): ?><img src="<?= e($i['imagem']) ?>" alt="" loading="lazy"><?php endif; ?>
@@ -73,7 +75,22 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
     </form>
     <script>
     (function () {
-        var f = document.getElementById('lj-form');
+        var f = document.getElementById('lj-form'), busca = document.getElementById('lj-busca');
+        // So esconde as linhas: o que ja esta no carrinho continua valendo.
+        function limpo(t) { return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ''); }
+        function filtrar() {
+            var partes = limpo(busca.value).split(/\s+/).filter(Boolean), achou = 0;
+            document.querySelectorAll('#lj-itens-lista > li').forEach(function (li) {
+                var nome = limpo(li.querySelector('.forte').textContent).replace(/ /g, '');   // "redbull" acha "RED BULL"
+                li.hidden = !partes.every(function (p) { return nome.indexOf(p) >= 0; });
+                if (!li.hidden) achou++;
+            });
+            document.getElementById('lj-nada').hidden = achou > 0;
+        }
+        busca.addEventListener('input', filtrar);
+        window.addEventListener('pageshow', filtrar);
+        // Enter fecha o teclado; sem isto enviaria o carrinho.
+        busca.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); busca.blur(); } });
         f.addEventListener('click', function (ev) {
             var b = ev.target.closest('.lj-mais, .lj-menos');
             if (!b) return;

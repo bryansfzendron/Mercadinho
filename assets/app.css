@@ -1718,6 +1718,7 @@ form.enviando { opacity: .6; pointer-events: none; transition: opacity .15s ease
           padding: .7rem; border-radius: var(--raio); background: var(--vidro); border: 1px solid var(--vidro-borda);
           -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
 .lj-total { display: flex; justify-content: space-between; margin: .2rem 0; font-size: 1.05rem; }
+#lj-busca { margin-bottom: .75rem; }
 .lj-email { display: flex; align-items: center; gap: .6rem; margin: 0; }
 .lj-email input { flex: 1; min-width: 0; margin: 0; }
 /* A conta em aberto: ambar, a cor de atencao do app, para nao parecer mais um cartao. */
