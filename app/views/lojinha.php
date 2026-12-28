@@ -31,9 +31,6 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
             <span>Sua conta</span><span class="valor"><?= moeda($devendo) ?></span>
         </a>
     <?php endif; ?>
-    <?php if (!$cliente['aprovado']): ?>
-        <div class="aviso aviso-info">Seu cadastro está esperando aprovação. Até lá, dá para comprar no Pix.</div>
-    <?php endif; ?>
 
     <?php if (!$itens): ?>
         <div class="cartao"><p>Nenhum produto no momento.</p></div>
@@ -60,9 +57,7 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
             <?php if (lojinha_pix_ok()): ?>
                 <button class="botao" type="submit" name="acao" value="pix" disabled>Pagar com Pix</button>
             <?php endif; ?>
-            <?php if ($cliente['aprovado']): ?>
-                <button class="botao botao-alt" type="submit" name="acao" value="conta" disabled>Anotar na minha conta</button>
-            <?php endif; ?>
+            <button class="botao botao-alt" type="submit" name="acao" value="conta" disabled>Anotar na minha conta</button>
         </div>
     </form>
     <script>

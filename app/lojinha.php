@@ -371,8 +371,9 @@ function rota_lojinha(string $rota, string $m): void
             lojinha_lembrar(lojinha_novo_token((int) $existe['id']));
             redirecionar('/empresa');
         }
-        // ponytail: cadastro sem limite de tentativas; pendente nao anota na conta, entao o abuso e so lixo na lista
-        $id = inserir('lojinha_clientes', ['nome' => $nome, 'whatsapp' => $zap, 'aprovado' => 0,
+        // ponytail: cadastro aberto e sem limite de tentativas, e ja anota na conta (pedido do dono);
+        // se aparecer abuso, volta a aprovacao.
+        $id = inserir('lojinha_clientes', ['nome' => $nome, 'whatsapp' => $zap, 'aprovado' => 1,
             'criado_em' => date('Y-m-d H:i:s')]);
         lojinha_lembrar(lojinha_novo_token($id));
         redirecionar('/empresa');
@@ -401,10 +402,6 @@ function rota_lojinha(string $rota, string $m): void
             redirecionar('/empresa');
         }
         if (($_POST['acao'] ?? '') === 'conta') {
-            if (!$c['aprovado']) {
-                flash('erro', 'Seu cadastro ainda não foi aprovado: por enquanto, só no Pix.');
-                redirecionar('/empresa');
-            }
             lojinha_criar_pedido($cid, 'conta', 'aberto', $car);
             flash('ok', 'Anotado na sua conta: ' . moeda($car['total']) . '.');
             redirecionar('/empresa');
@@ -492,7 +489,7 @@ function rota_lojinha_admin(array $u, string $rota, string $m): void
 
     if ($rota === '/lojinha/clientes') {
         ver('lojinha_admin', $base + ['aba' => $rota,
-            'clientes' => q('SELECT * FROM lojinha_clientes ORDER BY aprovado, nome')], 'Lojinha');
+            'clientes' => q('SELECT * FROM lojinha_clientes ORDER BY nome')], 'Lojinha');
     }
 
     if ($rota === '/lojinha/produtos') {
@@ -522,8 +519,7 @@ function rota_lojinha_admin(array $u, string $rota, string $m): void
     }
     unset($ct);
     ver('lojinha_admin', $base + ['aba' => '/lojinha', 'confirmar' => $confirmar,
-        'resumo' => lojinha_resumo_itens(array_column($confirmar, 'id')), 'contas' => $contas,
-        'pendentes' => (int) qv('SELECT COUNT(*) FROM lojinha_clientes WHERE aprovado = 0')], 'Lojinha');
+        'resumo' => lojinha_resumo_itens(array_column($confirmar, 'id')), 'contas' => $contas], 'Lojinha');
 }
 
 function lojinha_admin_acao(string $acao): void
@@ -565,10 +561,6 @@ function lojinha_admin_acao(string $acao): void
                            WHERE cliente_id = ? AND status = 'aberto' AND id <= ?", [$id, (int) ($_POST['ate'] ?? 0)]);
             flash('ok', $n . ($n == 1 ? ' compra marcada como paga.' : ' compras marcadas como pagas.'));
             return;
-        case 'aprovar':
-            exec_sql('UPDATE lojinha_clientes SET aprovado = 1 WHERE id = ?', [$id]);
-            flash('ok', 'Aprovado: já pode anotar na conta.');
-            return;
         case 'novo_cliente':
             $nome = trim((string) ($_POST['nome'] ?? ''));
             $zap = lojinha_whatsapp((string) ($_POST['whatsapp'] ?? ''));
@@ -579,9 +571,6 @@ function lojinha_admin_acao(string $acao): void
             $existe = q1('SELECT id FROM lojinha_clientes WHERE whatsapp = ?', [$zap]);
             $id = $existe ? (int) $existe['id'] : inserir('lojinha_clientes', ['nome' => $nome, 'whatsapp' => $zap,
                 'aprovado' => 1, 'criado_em' => date('Y-m-d H:i:s')]);
-            if ($existe) {
-                exec_sql('UPDATE lojinha_clientes SET aprovado = 1 WHERE id = ?', [$id]);
-            }
             // segue para o "link": cadastrar ja manda o acesso
         case 'link':
             $c = q1('SELECT nome, whatsapp FROM lojinha_clientes WHERE id = ?', [$id]);

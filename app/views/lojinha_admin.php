@@ -24,9 +24,6 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
     <div class="cartao">
         <p class="ajuda">Link da lojinha (para o QR da geladeira)</p>
         <p><a href="<?= e($link) ?>"><?= e($link) ?></a></p>
-        <?php if ($pendentes): ?>
-            <p><a href="/lojinha/clientes"><?= $pendentes ?> cadastro(s) esperando aprovação</a></p>
-        <?php endif; ?>
     </div>
 
     <h2>Pix a confirmar</h2>
@@ -110,11 +107,9 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
         <ul class="lista">
         <?php foreach ($clientes as $c): ?>
             <li><div class="linha-cartao">
-                <div class="linha-topo"><span class="forte"><?= e($c['nome']) ?></span>
-                    <span class="selo <?= $c['aprovado'] ? 'selo-ok' : '' ?>"><?= $c['aprovado'] ? 'aprovado' : 'pendente' ?></span></div>
+                <div class="linha-topo"><span class="forte"><?= e($c['nome']) ?></span></div>
                 <div class="linha-baixo"><span><?= e($c['whatsapp']) ?></span><span><?= data_fmt($c['criado_em']) ?></span></div>
                 <div class="lj-acoes">
-                    <?php if (!$c['aprovado']): ?><?= $botao('aprovar', (int) $c['id'], 'Aprovar', 'botao') ?><?php endif; ?>
                     <?= $botao('link', (int) $c['id'], 'Enviar link', 'botao botao-alt', '', '_blank') ?>
                     <?= $botao('remover_cliente', (int) $c['id'], 'Remover', 'link-perigo') ?>
                 </div>

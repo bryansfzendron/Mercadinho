@@ -2017,11 +2017,11 @@ Os produtos que vão para o trabalho, fora do TouchPay (`app/lojinha.php`).
 
 - **Quem compra** abre `/empresa` (QR na geladeira). Na primeira vez diz nome e WhatsApp e o
   celular fica lembrado por um cookie de 1 ano. Escolhe os produtos e paga com **Pix copia e
-  cola** (código gerado aqui, já com o valor) ou **anota na conta**. Cadastro novo nasce
-  *pendente*: compra no Pix, mas só anota depois de aprovado.
+  cola** (código gerado aqui, já com o valor) ou **anota na conta**. Todo cadastro
+  já pode usar os dois, sem aprovação.
 - **O dono** (`lojinha_dono_id` no config.php) cuida de tudo em **Loja › Lojinha**:
   confirma os Pix no extrato, cobra a conta pelo WhatsApp (mensagem pronta com o Pix do
-  total), aprova cadastros, manda o link pessoal e lança produtos e estoque.
+  total), manda o link pessoal e lança produtos e estoque.
 - Celular novo: a pessoa digita de novo o nome e o WhatsApp; batendo o número e o primeiro
   nome, entra na conta dela (entre colegas, é o bastante). Também dá para entrar pelo link
   que o dono manda (`/empresa/entrar/TOKEN`, não é de uso único porque o WhatsApp abre o link

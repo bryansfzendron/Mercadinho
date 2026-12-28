@@ -590,7 +590,7 @@ CREATE TABLE IF NOT EXISTS lojinha_clientes (
     nome        VARCHAR(120) NOT NULL,
     -- 55 + DDD + numero, como o wa.me quer.
     whatsapp    VARCHAR(15)  NOT NULL,
-    -- Pendente compra so no Pix; aprovado tambem anota na conta.
+    -- Sem uso desde 28/12/2026: todo cadastro ja anota na conta.
     aprovado    TINYINT(1)   NOT NULL DEFAULT 0,
     criado_em   DATETIME     NOT NULL,
     PRIMARY KEY (id),
