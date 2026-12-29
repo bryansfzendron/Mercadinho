@@ -421,6 +421,11 @@ function rota_lojinha(string $rota, string $m): void
             flash('ok', 'Anotado na sua conta: ' . moeda($car['total']) . '.');
             redirecionar('/empresa');
         }
+        if (($_POST['acao'] ?? '') === 'presencial') {
+            lojinha_criar_pedido($cid, 'presencial', 'a_confirmar', $car);
+            flash('ok', 'Pedido registrado: ' . moeda($car['total']) . '. Agora passe o cartão ou voucher com o dono da lojinha.');
+            redirecionar('/empresa');
+        }
         $c = lojinha_guardar_email($c);
         if ($url = lojinha_ip_cobrar('compra', $c, $car['itens'], $car['itens'])) {
             redirecionar($url);
@@ -478,6 +483,17 @@ function rota_lojinha(string $rota, string $m): void
         }
         flash('erro', lojinha_pix_ok() ? 'O pagamento automático não respondeu. Use o código abaixo.' : 'O Pix está fora do ar. Tente de novo daqui a pouco.');
         redirecionar('/empresa/conta?codigo=1');
+    }
+
+    if ($rota === '/empresa/conta/presencial' && $m === 'POST') {
+        exigir_csrf();
+        $n = exec_sql("UPDATE lojinha_pedidos SET status = 'a_confirmar', forma = 'presencial', avisou_em = ?
+                       WHERE cliente_id = ? AND status = 'aberto' AND id <= ?",
+            [date('Y-m-d H:i:s'), $cid, (int) ($_POST['ate'] ?? 0)]);
+        if ($n) {
+            flash('ok', 'Combinado! Agora passe o cartão ou voucher com o dono da lojinha.');
+        }
+        redirecionar('/empresa/conta');
     }
 
     if ($rota === '/empresa/conta/pago' && $m === 'POST') {
@@ -604,7 +620,12 @@ function rota_lojinha_admin(array $u, string $rota, string $m): void
     }
 
     $confirmar = q("SELECT p.*, c.nome FROM lojinha_pedidos p JOIN lojinha_clientes c ON c.id = p.cliente_id
-                    WHERE p.status = 'a_confirmar' ORDER BY p.id");
+                    WHERE p.status = 'a_confirmar' AND p.forma <> 'presencial' ORDER BY p.id");
+    // Cartao ou voucher: junto por pessoa, porque na maquininha passa um valor so.
+    $presenciais = q("SELECT c.id, c.nome, SUM(p.total) total, MAX(p.id) ate, MAX(p.avisou_em) avisou_em, GROUP_CONCAT(p.id ORDER BY p.id) ids
+                      FROM lojinha_pedidos p JOIN lojinha_clientes c ON c.id = p.cliente_id
+                      WHERE p.status = 'a_confirmar' AND p.forma = 'presencial' GROUP BY c.id, c.nome ORDER BY MAX(p.id)");
+    $ids_presenciais = $presenciais ? explode(',', implode(',', array_column($presenciais, 'ids'))) : [];
     $contas = q("SELECT c.id, c.nome, c.whatsapp, COUNT(*) n, SUM(p.total) total, MAX(p.id) ate
                  FROM lojinha_pedidos p JOIN lojinha_clientes c ON c.id = p.cliente_id
                  WHERE p.status = 'aberto' GROUP BY c.id, c.nome, c.whatsapp ORDER BY total DESC");
@@ -624,8 +645,8 @@ function rota_lojinha_admin(array $u, string $rota, string $m): void
     foreach ($abertos as $p) {
         $compras[(int) $p['cliente_id']][] = $p;
     }
-    ver('lojinha_admin', $base + ['aba' => '/lojinha', 'confirmar' => $confirmar, 'compras' => $compras,
-        'resumo' => lojinha_resumo_itens(array_merge(array_column($confirmar, 'id'), array_column($abertos, 'id'))), 'contas' => $contas,
+    ver('lojinha_admin', $base + ['aba' => '/lojinha', 'confirmar' => $confirmar, 'presenciais' => $presenciais, 'compras' => $compras,
+        'resumo' => lojinha_resumo_itens(array_merge($ids_presenciais, array_column($confirmar, 'id'), array_column($abertos, 'id'))), 'contas' => $contas,
         'automaticos' => q("SELECT b.*, c.nome FROM lojinha_cobrancas b LEFT JOIN lojinha_clientes c ON c.id = b.cliente_id
             WHERE b.status = 'revisar' OR b.status = 'paga' ORDER BY b.status = 'revisar' DESC, b.pago_em DESC LIMIT 15")], 'Lojinha');
 }
@@ -692,6 +713,14 @@ function lojinha_admin_acao(string $acao): void
         case 'nao_caiu':
             exec_sql("UPDATE lojinha_pedidos SET status = 'aberto', avisou_em = NULL WHERE id = ? AND status = 'a_confirmar'", [$id]);
             flash('ok', 'Voltou para a conta da pessoa.');
+            return;
+        case 'presencial_recebi':
+        case 'presencial_conta':
+            $recebeu = $acao === 'presencial_recebi';
+            exec_sql("UPDATE lojinha_pedidos SET " . ($recebeu ? "status = 'pago', pago_em = ?" : "status = 'aberto', forma = 'conta', avisou_em = ?")
+                . " WHERE cliente_id = ? AND status = 'a_confirmar' AND forma = 'presencial' AND id <= ?",
+                [$recebeu ? date('Y-m-d H:i:s') : null, $id, (int) ($_POST['ate'] ?? 0)]);
+            flash('ok', $recebeu ? 'Pagamento confirmado.' : 'Foi para a conta da pessoa.');
             return;
         case 'cancelar':
             lojinha_cancelar($id);

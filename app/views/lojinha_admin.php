@@ -26,6 +26,26 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
         <p><a href="<?= e($link) ?>"><?= e($link) ?></a></p>
     </div>
 
+    <?php if ($presenciais): ?>
+        <h2>Cartão ou voucher a receber</h2>
+        <ul class="lista">
+        <?php foreach ($presenciais as $p): $ate = '<input type="hidden" name="ate" value="' . (int) $p['ate'] . '">'; ?>
+            <li><div class="linha-cartao">
+                <div class="linha-topo"><span class="forte"><?= e($p['nome']) ?></span><span class="valor"><?= moeda($p['total']) ?></span></div>
+                <?php foreach (explode(',', $p['ids']) as $pid): ?>
+                    <div class="linha-baixo"><span><?= e($resumo[(int) $pid] ?? '') ?></span>
+                        <?= $botao('cancelar', (int) $pid, 'Cancelar', 'link-perigo') ?></div>
+                <?php endforeach; ?>
+                <p class="ajuda">Pediu em <strong><?= data_fmt($p['avisou_em'], true) ?></strong></p>
+                <div class="lj-acoes">
+                    <?= $botao('presencial_recebi', (int) $p['id'], 'Recebi', 'botao', $ate) ?>
+                    <?= $botao('presencial_conta', (int) $p['id'], 'Não pagou: vai para a conta', 'botao botao-alt', $ate) ?>
+                </div>
+            </div></li>
+        <?php endforeach; ?>
+        </ul>
+    <?php endif; ?>
+
     <h2>Pix a confirmar</h2>
     <?php if (!$confirmar): ?>
         <p class="ajuda">Nada para conferir no extrato.</p>

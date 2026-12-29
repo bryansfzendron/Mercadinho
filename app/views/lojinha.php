@@ -70,6 +70,7 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
             <?php if (lojinha_pix_ok() || lojinha_ip_ok()): ?>
                 <button class="botao" type="submit" name="acao" value="pix" disabled>Pagar com Pix</button>
             <?php endif; ?>
+            <button class="botao botao-alt" type="submit" name="acao" value="presencial" disabled>Pagar com cartão ou voucher</button>
             <button class="botao botao-alt" type="submit" name="acao" value="conta" disabled>Anotar na minha conta</button>
         </div>
     </form>
@@ -161,7 +162,8 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
                 <div class="linha-topo"><span><?= data_fmt($p['criado_em'], true) ?></span>
                     <span class="valor"><?= moeda($p['total']) ?></span></div>
                 <div class="linha-baixo"><span><?= e($resumo[(int) $p['id']] ?? '') ?></span>
-                    <?php if ($p['status'] === 'a_confirmar'): ?><span class="selo">pago<?= $p['avisou_em'] ? ' em ' . data_fmt($p['avisou_em'], true) : '' ?>, a confirmar</span><?php endif; ?>
+                    <?php if ($p['status'] === 'a_confirmar' && $p['forma'] === 'presencial'): ?><span class="selo">passar cartão ou voucher</span>
+                    <?php elseif ($p['status'] === 'a_confirmar'): ?><span class="selo">pago<?= $p['avisou_em'] ? ' em ' . data_fmt($p['avisou_em'], true) : '' ?>, a confirmar</span><?php endif; ?>
                 </div>
             </div></li>
             <?php endforeach; ?>
@@ -184,6 +186,11 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
                     <button class="botao" type="submit">Já paguei</button>
                 </form>
             <?php endif; ?>
+            <form method="post" action="/empresa/conta/presencial">
+                <?= csrf_campo() ?>
+                <input type="hidden" name="ate" value="<?= (int) $ate ?>">
+                <button class="botao botao-alt" type="submit">Pagar com cartão ou voucher</button>
+            </form>
         <?php endif; ?>
     <?php endif; ?>
     <?php if (count($pedidos) > 4): // lista longa: o botao de cima ja saiu da tela ?>
