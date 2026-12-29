@@ -247,6 +247,21 @@ function lojinha_ip_baixar(array $c): ?string
     return $n === count($ids) ? null : 'Parte dessa conta já estava paga ou cancelada.';
 }
 
+/** O que a cobranca pagou: "2x Monster, 1x Cookie". A conta quitada soma os itens de todas as compras dela. */
+function lojinha_ip_resumo(array $c): string
+{
+    $itens = json_decode((string) $c['dados'], true) ?: [];
+    if ($c['tipo'] === 'conta') {
+        $itens = $itens ? q('SELECT descricao, qtd FROM lojinha_pedido_itens WHERE pedido_id IN ('
+            . implode(',', array_map('intval', $itens)) . ') ORDER BY id') : [];
+    }
+    $n = [];
+    foreach ($itens as $i) {
+        $n[$i['descricao']] = ($n[$i['descricao']] ?? 0) + (int) $i['qtd'];
+    }
+    return implode(', ', array_map(static fn ($d, int $q): string => $q . 'x ' . $d, array_keys($n), $n));
+}
+
 /** O aviso da InfinitePay. 200 so depois de gravado: qualquer outra coisa eles mandam de novo. */
 function rota_lojinha_infinitepay(): void
 {

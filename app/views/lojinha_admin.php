@@ -74,6 +74,7 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
             <li><div class="linha-cartao">
                 <div class="linha-topo"><span class="forte"><?= e($a['nome'] ?? ($a['tipo'] === 'teste' ? 'Teste' : 'Cadastro removido')) ?></span>
                     <span class="valor"><?= moeda($a['centavos'] / 100) ?></span></div>
+                <?php if ($pagou = lojinha_ip_resumo($a)): ?><p><?= e($pagou) ?></p><?php endif; ?>
                 <div class="linha-baixo"><span><?= e(['compra' => 'compra', 'conta' => 'pagamento da conta', 'teste' => 'teste'][$a['tipo']] ?? '') ?><?= $a['meio'] === 'credit_card' ? ' no cartão' : '' ?></span>
                     <span>pago <?= data_fmt($a['pago_em'], true) ?></span></div>
                 <?php if ($a['status'] === 'revisar'): ?>
