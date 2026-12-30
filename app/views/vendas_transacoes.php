@@ -1,103 +1,69 @@
 <?php
 /**
- * Cada compra do período, com os produtos que saíram nela.
+ * Cada venda do recorte, agrupada por dia. O subtotal do dia vem do recorte
+ * inteiro (vendas_transacoes_dias), nao do que coube na pagina.
  *
- * @var array $linhas uma transação por linha, da mais recente para a mais antiga
- * @var array $itens  venda_id => itens daquela compra
- * @var array $pag    a paginação já calculada
- * @var array $f      os filtros
- * @var array $pdvs
- * @var array $formas
- * @var array $categorias
+ * @var array $f @var array $pdvs @var array $formas (de _vendas_topo.php) @var string $primeira
+ * @var array $linhas uma venda por linha @var array $itens venda_id => itens @var array $pag vendas_paginacao() @var array $dias
  */
-
-/** Os filtros de novo na URL, para paginar e trocar de aba sem perdê-los. */
-$query = static fn (array $extra = []): string => http_build_query($extra + [
-    'de' => $f['de'], 'ate' => $f['ate'], 'pdv_id' => $f['pdv_id'] ?: '',
-    'forma' => $f['forma'], 'categoria' => $f['categoria'], 'q' => $f['busca'],
-]);
+$tela  = '/vendas/transacoes';
+$n     = static fn (int $v): string => number_format($v, 0, ',', '.');
+$pl    = static fn (int $v, string $um, string $mais): string => $n($v) . ' ' . ($v === 1 ? $um : $mais);
+$soma  = array_sum(array_column($dias, 'total'));
+$por_dia = $f['por'] === '';
+$busca = $f['busca'];
 ?>
-<?= titulo_loja() ?>
-<?= abas_loja('/vendas') ?>
-<?= abas(['/vendas' => 'Resumo', '/vendas/transacoes' => 'Transações'], '/vendas/transacoes') ?>
-
-<?php
-$acao = '/vendas/transacoes';
-$agrupar_atual = null;
-$busca_dica = 'Produto ou código da compra';
-include __DIR__ . '/_vendas_filtros.php';
-?>
-<p class="ajuda">
-    A busca procura dentro da compra: digitar um produto traz as compras que o levaram,
-    e com ele o que mais foi junto. A categoria funciona igual: filtra a compra inteira,
-    não só o item daquela categoria.
-</p>
-
+<div class="pr gs ct vd" data-lista>
+<?php require __DIR__ . '/_vendas_topo.php'; ?>
+<form method="get" action="<?= $tela ?>" class="pr-busca" role="search" data-ao-vivo>
+    <?= $ocultos_v('q') ?>
+    <label class="vf-busca"><?= icone('busca') ?><input type="search" name="q" value="<?= e($busca) ?>" placeholder="Produto ou código da venda" aria-label="Buscar produto ou código da venda" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false">
+        <button type="button" class="ct-limpar" data-limpar aria-label="Limpar busca" <?= $busca === '' ? 'hidden' : '' ?>>×</button></label>
+</form>
+<div class="pr" data-resultado>
 <?php if (!$linhas): ?>
-    <p class="vazio">Nenhuma compra no período.</p>
+    <div class="cartao gs-vazio"><?= icone('carrinho') ?>
+        <?php if ($primeira === '' || $f['ate'] < $primeira): ?><b>Período ainda não baixado do TouchPay</b><span><?= $primeira === '' ? 'Nenhuma venda sincronizada até agora.' : 'As vendas sincronizadas começam em ' . data_fmt($primeira) . '.' ?></span>
+        <?php else: ?><b>Nenhuma venda neste recorte</b><?php if ($busca !== ''): ?><span>Busca: “<?= e($busca) ?>”.</span><?php elseif ($f['ate'] >= date('Y-m-d')): ?><span><?= e(ucfirst(sync_ultimo_texto(sync_ultimo()) ?? 'ainda não sincronizado')) ?>.</span><?php endif; ?><?php endif; ?>
+        <?php if ($busca !== '' || $ativos): ?><a class="botao" href="<?= e(vendas_url($tela, $f, $limpo + ['q' => ''])) ?>">Limpar <?= $busca === '' ? 'filtros' : ($ativos ? 'busca e filtros' : 'busca') ?></a><?php endif; ?></div>
 <?php else: ?>
-    <p class="ajuda">
-        <?= (int) $pag['de'] ?>–<?= (int) $pag['ate'] ?> de <?= (int) $pag['total'] ?> compra(s).
-        Toque numa para ver os produtos.
-    </p>
-
-    <ul class="lista">
-        <?php foreach ($linhas as $v): $lista = $itens[(int) $v['id']] ?? []; ?>
-            <li>
-                <details class="compra">
-                    <summary>
-                        <div class="linha-topo">
-                            <span class="forte"><?= data_fmt($v['data_hora'], true) ?></span>
-                            <span class="valor"><?= moeda($v['valor_pago']) ?></span>
-                        </div>
-                        <div class="linha-baixo">
-                            <span>
-                                <?= e($v['pdv']) ?> ·
-                                <?= e($formas[$v['forma_pagamento']] ?? $v['forma_pagamento'] ?? 'sem forma') ?>
-                                <?php if (!empty($v['bandeira'])): ?> <?= e($v['bandeira']) ?><?php endif; ?>
-                            </span>
-                            <span><?= count($lista) ?> item(ns)</span>
-                        </div>
-                    </summary>
-
-                    <?php if (!$lista): ?>
-                        <p class="ajuda">Compra sem itens gravados.</p>
-                    <?php else: ?>
-                        <ul class="itens-compra">
-                            <?php foreach ($lista as $i): ?>
-                                <li>
-                                    <span class="item-nome">
-                                        <?php if ((int) $i['produto_id'] > 0): ?>
-                                            <a href="/produtos/<?= (int) $i['produto_id'] ?>"><?= e($i['descricao']) ?></a>
-                                        <?php else: ?>
-                                            <?= e($i['descricao']) ?>
-                                        <?php endif; ?>
-                                        <?php if (num_br($i['quantidade']) != 1.0): ?>
-                                            <span class="item-qtd"><?= qtd_fmt($i['quantidade']) ?>×</span>
-                                        <?php endif; ?>
-                                    </span>
-                                    <span class="item-valor"><?= moeda($i['valor_total']) ?></span>
-                                </li>
-                            <?php endforeach; ?>
-                        </ul>
-                        <?php if (!empty($v['codigo'])): ?>
-                            <p class="ajuda">Código no TouchPay: <?= e($v['codigo']) ?></p>
-                        <?php endif; ?>
-                    <?php endif; ?>
-                </details>
-            </li>
-        <?php endforeach; ?>
-    </ul>
-
-    <?php if ((int) $pag['paginas'] > 1): ?>
-        <div class="paginacao">
-            <?php if ((int) $pag['pagina'] > 1): ?>
-                <a class="botao botao-alt" href="/vendas/transacoes?<?= e($query(['p' => $pag['pagina'] - 1])) ?>">Anteriores</a>
-            <?php endif; ?>
-            <span class="ajuda">página <?= (int) $pag['pagina'] ?> de <?= (int) $pag['paginas'] ?></span>
-            <?php if ((int) $pag['pagina'] < (int) $pag['paginas']): ?>
-                <a class="botao botao-alt" href="/vendas/transacoes?<?= e($query(['p' => $pag['pagina'] + 1])) ?>">Seguintes</a>
-            <?php endif; ?>
-        </div>
+<div class="sp-linha vd-conta">
+    <p aria-live="polite"><b><?= $pl($pag['total'], 'venda', 'vendas') ?></b> · <b><?= moeda($soma) ?></b><?php if ($busca !== '' || $f['categoria'] !== ''): ?><small>Vendas inteiras que levaram <?= $busca !== '' ? '“' . e($busca) . '”' : e($f['categoria']) ?>, com o que foi junto</small><?php endif; ?></p>
+    <form method="get" action="<?= $tela ?>" class="pr-escolhas"><?= $ocultos_v('por') ?><?= campo_escolha('lista', 'por', ['' => 'Mais recentes', 'valor' => 'Maior valor'], $f['por'], 'Ordenar') ?></form>
+</div>
+<ul class="vd-vendas">
+    <?php $dia_ = '';
+    foreach ($linhas as $k_ => $v): $lista = $itens[(int) $v['id']] ?? []; $d_ = substr((string) $v['data_hora'], 0, 10);
+        if ($por_dia && $d_ !== $dia_): $dia_ = $d_; ?>
+            <li class="vd-dia"><h2><?= $d_ === date('Y-m-d') ? 'Hoje' : e(ucfirst(dia_semana_longo($d_))) ?>, <?= date(substr($d_, 0, 4) === date('Y') ? 'd/m' : 'd/m/Y', strtotime($d_)) ?></h2><span><?= $pl($dias[$d_]['n'] ?? 0, 'venda', 'vendas') ?> · <b><?= moeda($dias[$d_]['total'] ?? 0) ?></b></span></li>
+        <?php endif; ?>
+        <li><details class="cartao vd-venda"><summary>
+            <b class="vd-hora"><?= $por_dia ? date('H:i', strtotime((string) $v['data_hora'])) : date('d/m H:i', strtotime((string) $v['data_hora'])) ?></b>
+            <span class="vd-quem"><?= e(implode(', ', array_map(static fn (array $i): string => nome_exibir((string) $i['descricao']), array_slice($lista, 0, 2)))) ?: 'Sem itens gravados' ?><?= count($lista) > 2 ? ' e mais ' . (count($lista) - 2) : '' ?>
+                <small><?= e(pdv_curto((string) $v['pdv'])) ?> · <?= e($formas[$v['forma_pagamento']] ?? $v['forma_pagamento'] ?? 'sem forma') ?><?= !empty($v['bandeira']) ? ' ' . e($v['bandeira']) : '' ?></small></span>
+            <b class="vd-valor"><?= moeda($v['valor_pago']) ?></b></summary>
+            <?php if ($lista): ?><ul class="itens-compra">
+                <?php foreach ($lista as $i): $q_ = num_br($i['quantidade']); ?>
+                    <li><span class="item-nome"><?php if ((int) $i['produto_id'] > 0): ?><a href="/produtos/<?= (int) $i['produto_id'] ?>"><?= e(nome_exibir((string) $i['descricao'])) ?></a><?php else: ?><?= e(nome_exibir((string) $i['descricao'])) ?><?php endif; ?>
+                        <small><?= qtd_fmt($i['quantidade']) ?> × <?= moeda($q_ > 0 ? num_br($i['valor_total']) / $q_ : num_br($i['valor_unitario'])) ?><?= (int) $i['produto_id'] > 0 ? '' : ' · sem ficha: nunca veio em nota' ?></small></span>
+                        <span class="item-valor"><?= moeda($i['valor_total']) ?></span></li>
+                <?php endforeach; ?></ul><?php endif; ?>
+            <p class="gs-sub"><?= data_fmt($v['data_hora'], true) ?><?= !empty($v['codigo']) ? ' · código no TouchPay ' . e($v['codigo']) : '' ?></p>
+        </details></li>
+    <?php endforeach; ?>
+</ul>
+<div class="pr-mais">
+    <p><?= $n($pag['de']) ?> a <?= $n($pag['ate']) ?> de <?= $n($pag['total']) ?></p>
+    <?php if ($pag['paginas'] > 1): ?>
+    <form method="get" action="<?= $tela ?>" class="vd-paginas"><?= $ocultos_v('p') ?>
+        <?php if ($pag['pagina'] > 1): ?><a class="botao botao-alt" href="<?= e(vendas_url($tela, $f, ['p' => $pag['pagina'] - 1])) ?>" rel="prev">‹ Voltar</a><?php endif; ?>
+        <?php $op_ = []; for ($i = 1; $i <= $pag['paginas']; $i++) { $op_[$i] = 'Página ' . $i . ' de ' . $pag['paginas']; } echo campo_escolha('lista', 'p', $op_, (string) $pag['pagina'], 'Ir para a página'); ?>
+        <?php if ($pag['pagina'] < $pag['paginas']): ?><a class="botao botao-alt" href="<?= e(vendas_url($tela, $f, ['p' => $pag['pagina'] + 1])) ?>" rel="next">Avançar ›</a><?php endif; ?>
+    </form>
     <?php endif; ?>
+</div>
 <?php endif; ?>
+</div>
+</div>
+<script src="/assets/lista.js?v=3" defer></script>
+<script src="/assets/vendas.js?v=1" defer></script>

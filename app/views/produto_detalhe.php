@@ -242,5 +242,5 @@ foreach ($historico as $h) {
     <?php endif; ?>
 </section>
 </div>
-<script src="/assets/lista.js?v=2" defer></script>
+<script src="/assets/lista.js?v=3" defer></script>
 <script src="/assets/produtos.js?v=2" defer></script>

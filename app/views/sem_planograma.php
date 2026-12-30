@@ -160,5 +160,5 @@ $sem = array_filter($itens, static fn (array $p): bool => $p['ean'] === '');
 </div>
 <script src="/assets/scanner.js?v=4" defer></script>
 <script src="/assets/camera.js?v=1" defer></script>
-<script src="/assets/lista.js?v=2" defer></script>
+<script src="/assets/lista.js?v=3" defer></script>
 <script src="/assets/sem-planograma.js?v=3" defer></script>

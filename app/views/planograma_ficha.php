@@ -41,7 +41,7 @@
 </div>
 <script src="/assets/scanner.js?v=4"></script>
 <script src="/assets/camera.js?v=1"></script>
-<script src="/assets/lista.js?v=2" defer></script>
+<script src="/assets/lista.js?v=3" defer></script>
 <script src="/assets/planograma.js?v=14" defer></script>
 <?php endif; ?>
 </div>

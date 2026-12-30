@@ -42,9 +42,8 @@
     /**
      * A janela que esta tela quer reconferir, quando tem uma.
      *
-     * So a tela de Vendas define — com o periodo que esta filtrado: filtra o
-     * mes, arrasta para baixo, e aquele mes e rebuscado. Nas demais telas nao
-     * ha janela, e o puxao atualiza o de sempre.
+     * So o botao "Reconferir este periodo", de Vendas, define. Sem janela, o
+     * puxao (e o botao "Atualizar") busca o de sempre: os ultimos dias.
      */
     function janelaDaTela() {
         const j = global.SYNC_JANELA;
@@ -146,6 +145,7 @@
             if (ocupado) return;
             ocupado = true;
             ind.classList.add('girando');
+            document.querySelectorAll('[data-sincronizar]').forEach((b) => { b.disabled = true; });
             pos(LIMIAR, true);
             txt.textContent = sinc ? 'Sincronizando…' : 'Atualizando…';
             try {
@@ -155,9 +155,26 @@
             } catch (e) {
                 // Com `http` o servidor respondeu (e falhou); sem, foi a rede.
                 txt.textContent = e && e.http ? 'Falhou, tente de novo' : 'Sem conexão';
-                setTimeout(() => { recolher(); ocupado = false; }, 1200);
+                setTimeout(() => {
+                    recolher();
+                    ocupado = false;
+                    document.querySelectorAll('[data-sincronizar]').forEach((b) => { b.disabled = false; });
+                }, 1200);
             }
         }
+
+        // O mesmo pedido por botao. Com data-de/data-ate ele rebusca aquele periodo,
+        // e pergunta antes porque regrava as vendas de la.
+        document.addEventListener('click', (e) => {
+            const b = e.target.closest('[data-sincronizar]');
+            if (!b || ocupado) return;
+            if (b.dataset.confirma && !global.confirm(b.dataset.confirma)) return;
+            if (b.dataset.de) {
+                global.SYNC_JANELA = { de: b.dataset.de, ate: b.dataset.ate };
+                scrollTo({ top: 0 });
+            }
+            sincronizar();
+        });
 
         addEventListener('touchstart', (e) => {
             // So no topo da pagina e fora de menus abertos.

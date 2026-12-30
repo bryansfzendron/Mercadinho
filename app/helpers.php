@@ -856,7 +856,7 @@ function kpi_moldura(?float $variacao, bool $menor_melhor = false): string
  * O estado da coleta numa linha de texto, com o #puxar do puxar-atualizar.js
  * dentro dela em vez do balao do layout (Inicio e Loja).
  */
-function puxar_linha(?array $sync): string
+function puxar_linha(?array $sync, bool $botao = false): string
 {
     $ultimo   = sync_ultimo();
     $situacao = sync_ultimo_texto($ultimo) ?? 'ainda não sincronizado';
@@ -865,10 +865,11 @@ function puxar_linha(?array $sync): string
         $situacao = 'falha ao sincronizar, ' . $situacao;
         $atrasado = true;
     } elseif ($atrasado) {
-        $situacao .= ', puxe para sincronizar';
+        $situacao .= $botao ? '' : ', puxe para sincronizar';
     }
     return '<span id="puxar" class="' . ($atrasado ? 'gs-atrasado' : '') . '" aria-live="polite" data-repouso="' . e($situacao) . '">'
-         . icone('sync') . '<span>' . e($situacao) . '</span></span>';
+         . icone('sync') . '<span>' . e($situacao) . '</span></span>'
+         . ($botao ? '<button type="button" class="gs-atualizar" data-sincronizar>Atualizar</button>' : '');
 }
 
 /** O selo da meta do mes: batida, no ritmo ou pedindo atencao. Null sem meta. Funcao pura. */
@@ -938,6 +939,19 @@ function data_curta_extenso(string $iso): string
     }
     $meses = ['jan.', 'fev.', 'mar.', 'abr.', 'mai.', 'jun.', 'jul.', 'ago.', 'set.', 'out.', 'nov.', 'dez.'];
     return (int) date('j', $t) . ' de ' . $meses[(int) date('n', $t) - 1] . ' de ' . date('Y', $t);
+}
+
+/** "1 a 30 de dezembro de 2026": o recorte escrito inteiro, sem abreviar. Funcao pura. */
+function periodo_extenso(string $de, string $ate): string
+{
+    $ano = static fn (string $d): string => ' de ' . substr($d, 0, 4);
+    if ($de === $ate) {
+        return dia_mes_extenso($de) . $ano($de);
+    }
+    if (substr($de, 0, 4) !== substr($ate, 0, 4)) {
+        return dia_mes_extenso($de) . $ano($de) . ' a ' . dia_mes_extenso($ate) . $ano($ate);
+    }
+    return (substr($de, 0, 7) === substr($ate, 0, 7) ? date('j', strtotime($de)) : dia_mes_extenso($de)) . ' a ' . dia_mes_extenso($ate) . $ano($ate);
 }
 
 /** O periodo escrito por extenso, para o campo de datas das telas de vendas. Funcao pura. */

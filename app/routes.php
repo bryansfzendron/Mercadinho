@@ -41,7 +41,7 @@ function despachar(string $rota): void
     if ($rota === '/mercado')   { ver('mercado', [], 'Mercado'); }
     if ($rota === '/notas')     { rota_notas($u); return; }
     if ($rota === '/notas/discrepancias') { rota_discrepancias($u, $m); return; }
-    if ($rota === '/transacoes') { rota_transacoes($u); return; }
+    if ($rota === '/transacoes') { rota_transacoes(); return; }
     if ($rota === '/produtos')  { rota_produtos($u); return; }
     if ($rota === '/loja') {
         // Endereco antigo do catalogo, com filtro: link salvo continua valendo.
@@ -279,41 +279,12 @@ function inicio_pdv_escolhido(array $pdvs): int
 }
 
 /**
- * As transacoes de hoje, do mesmo PDV que a capa estiver mostrando.
- *
- * Hoje e so hoje: esta tela e o "Ver detalhes" do cartao da capa, que fala do
- * dia — abrir trinta dias aqui responderia outra pergunta e faria o total da
- * lista brigar com o numero de onde se clicou.
- *
- * Quem quer periodo, PDV, forma de pagamento ou busca dentro da compra tem a
- * tela de analise em Loja > Vendas > Transacoes, para onde o botao flutuante
- * leva.
+ * O endereco antigo do "Ver detalhes": hoje, no PDV que a capa mostra. A lista
+ * e a de Vendas; ter duas telas "Transações" dava dois jeitos de ler o mesmo.
  */
-function rota_transacoes(array $u): void
+function rota_transacoes(): void
 {
-    $hoje = date('Y-m-d');
-    $f = ['de' => $hoje, 'ate' => $hoje];
-
-    // O cartao da capa pode estar mostrando um PDV so: a lista tem que ser a
-    // do numero de onde se clicou.
-    $pdvs   = vendas_pdvs();
-    $pdv_id = inicio_pdv_escolhido($pdvs);
-    $pdv_nome = '';
-    if ($pdv_id > 0) {
-        $f['pdv_id'] = $pdv_id;
-        foreach ($pdvs as $p) {
-            if ((int) $p['id'] === $pdv_id) {
-                $pdv_nome = (string) $p['nome'];
-            }
-        }
-    }
-
-    $pag    = vendas_paginacao(vendas_transacoes_contar($f), (int) ($_GET['p'] ?? 1));
-    $linhas = vendas_transacoes($f, $pag);
-    $itens  = vendas_itens_das(array_column($linhas, 'id'));
-    $formas = vendas_formas_rotulos();
-
-    ver('transacoes', compact('linhas', 'itens', 'pag', 'f', 'formas', 'pdv_nome'), 'Transações');
+    redirecionar('/vendas/transacoes?' . http_build_query(['periodo' => 'hoje', 'pdv_id' => inicio_pdv_escolhido(vendas_pdvs()) ?: null, 'o' => 'inicio']));
 }
 
 function rota_notas(array $u): void
@@ -1939,17 +1910,87 @@ function rota_api_sync_estado(array $u): void
  */
 function vendas_filtros_da_url(): array
 {
+    $periodos = vendas_periodos_tela();
+    $texto = static fn (string $k): string => is_string($_GET[$k] ?? null) ? trim($_GET[$k]) : '';
+    $de  = data_iso($texto('de'));
+    $ate = data_iso($texto('ate'));
+    $periodo = $texto('periodo');
+    if (!isset($periodos[$periodo])) {
+        // Endereco so com datas (dashboard, favorito): o atalho igual acende; senao e escolhido a mao.
+        $periodo = $de || $ate ? 'datas' : 'dias30';
+        $de  ??= $ate;
+        $ate ??= date('Y-m-d');
+        foreach ($periodos as $k => [, $pde, $pate]) {
+            if ($texto('periodo') === '' && $periodo === 'datas' && [$pde, $pate] === [$de, $ate]) {
+                $periodo = $k;
+            }
+        }
+    }
+    if ($periodo !== 'datas') {
+        [, $de, $ate] = $periodos[$periodo];
+    } elseif ($de > $ate) {
+        [$de, $ate] = [$ate, $de];
+    }
+    // Vale o nome de hoje e tambem uma grafia antiga guardada no endereco.
+    $categoria = $texto('categoria');
+    $grafias = [];
+    if ($categoria !== '') {
+        foreach (vendas_categorias() as $nome => $lista) {
+            if (vendas_categoria_chave($nome) === vendas_categoria_chave($categoria)) {
+                [$categoria, $grafias] = [$nome, $lista];
+            }
+        }
+        $grafias = $grafias ?: [$categoria];
+    }
     return [
-        // Sem filtro, os ultimos 30 dias — a pergunta de sempre e "e esse mes?".
-        'de'        => (string) ($_GET['de'] ?? date('Y-m-d', strtotime('-29 days'))),
-        'ate'       => (string) ($_GET['ate'] ?? date('Y-m-d')),
-        'pdv_id'    => (int) ($_GET['pdv_id'] ?? 0),
-        'forma'     => (string) ($_GET['forma'] ?? ''),
-        'categoria' => trim((string) ($_GET['categoria'] ?? '')),
-        'agrupar'   => (string) ($_GET['agrupar'] ?? 'produto'),
-        'ordem'     => ($_GET['ordem'] ?? '') === 'qtd' ? 'qtd' : 'valor',
-        'busca'     => trim((string) ($_GET['q'] ?? '')),
+        'periodo'   => $periodo,
+        'de'        => $de,
+        'ate'       => $ate,
+        'pdv_id'    => (int) $texto('pdv_id'),
+        'forma'     => $texto('forma'),
+        'categoria' => $categoria,
+        'categorias' => $grafias ?: null,
+        'agrupar'   => isset(vendas_agrupamentos()[$texto('agrupar')]) ? $texto('agrupar') : 'produto',
+        'ordem'     => $texto('ordem') === 'qtd' ? 'qtd' : 'valor',
+        'por'       => $texto('por') === 'valor' ? 'valor' : '',
+        'busca'     => $texto('q'),
+        'origem'    => $texto('o') === 'inicio' ? 'inicio' : '',
     ];
+}
+
+/** O endereco de uma das duas telas com os filtros de agora e a troca pedida. */
+function vendas_url(string $tela, array $f, array $troca = []): string
+{
+    $q = $troca + [
+        'periodo' => $f['periodo'], 'de' => $f['de'], 'ate' => $f['ate'], 'pdv_id' => $f['pdv_id'], 'forma' => $f['forma'],
+        'categoria' => $f['categoria'], 'agrupar' => $f['agrupar'] === 'produto' ? '' : $f['agrupar'], 'ordem' => $f['ordem'] === 'valor' ? '' : $f['ordem'],
+        'por' => $f['por'], 'q' => $f['busca'], 'o' => $f['origem'],
+    ];
+    if ($q['periodo'] !== 'datas') {
+        unset($q['de'], $q['ate']);
+    }
+    return $tela . '?' . http_build_query(array_filter($q, static fn ($v): bool => $v !== '' && $v !== 0 && $v !== null));
+}
+
+/** O que as duas telas de Vendas mostram no topo. */
+function vendas_topo(array $f): array
+{
+    return [
+        'f' => $f, 'pdvs' => array_map('nome_exibir', array_column(vendas_pdvs(), 'nome', 'id')), 'formas' => vendas_formas_rotulos(),
+        'categorias' => array_keys(vendas_categorias()),
+        'sync' => q1('SELECT status, atualizado_em FROM sync_estado WHERE fonte = ?', [sync_chave('vendas')]),
+        // Antes disto nao ha venda baixada: periodo vazio la atras nao quer dizer que nao vendeu.
+        'primeira' => (string) qv('SELECT DATE(MIN(v.data_hora)) FROM vendas v WHERE ' . conta_venda_sql('v.pdv_id')),
+    ];
+}
+
+/** "Vendas", ou "Detalhes de hoje" para quem veio do "Ver detalhes" da capa. */
+function vendas_titulo(array $f): string
+{
+    return $f['origem'] !== 'inicio' ? 'Vendas' : 'Detalhes ' . ([
+        'hoje' => 'de hoje', 'ontem' => 'de ontem', 'semana' => 'da semana', 'mes' => 'de ' . mes_nome($f['de']),
+        'passado' => 'de ' . mes_nome($f['de']), 'dias30' => 'dos últimos 30 dias',
+    ][$f['periodo']] ?? 'do período');
 }
 
 /** As formas de pagamento com nome de gente, para os filtros e as listas. */
@@ -1974,6 +2015,9 @@ function vendas_formas_cores(): array
     ];
 }
 
+/** Quantas vendas a lista mostra por pagina. */
+const VENDAS_TRANSACOES_POR_PAGINA = 40;
+
 /**
  * Cada compra do periodo, com os produtos que sairam nela.
  *
@@ -1982,29 +2026,66 @@ function vendas_formas_cores(): array
  */
 function rota_vendas_transacoes(array $u): void
 {
-    $f = vendas_filtros_da_url();
-
-    $pag = vendas_paginacao(vendas_transacoes_contar($f), (int) ($_GET['p'] ?? 1));
+    $f      = vendas_filtros_da_url();
+    $dias   = vendas_transacoes_dias($f);
+    $pag    = vendas_paginacao(array_sum(array_column($dias, 'n')), (int) ($_GET['p'] ?? 1), VENDAS_TRANSACOES_POR_PAGINA);
     $linhas = vendas_transacoes($f, $pag);
-    $itens = vendas_itens_das(array_column($linhas, 'id'));
+    $itens  = vendas_itens_das(array_column($linhas, 'id'));
 
-    $pdvs = vendas_pdvs();
-    $formas = vendas_formas_rotulos();
-    $categorias = vendas_categorias();
-
-    ver('vendas_transacoes', compact('linhas', 'itens', 'pag', 'f', 'pdvs', 'formas', 'categorias'), 'Transações');
+    ver('vendas_transacoes', vendas_topo($f) + compact('linhas', 'itens', 'pag', 'dias'), vendas_titulo($f));
 }
 
+/** Quantas linhas o "O que vendeu" mostra por vez. */
+const VENDAS_LINHAS_POR_VEZ = 20;
+
+/**
+ * O detalhamento de um periodo, um so para o app: chega-se por Loja > Vendas e
+ * pelo "Ver detalhes" da capa.
+ */
 function rota_vendas(array $u): void
 {
-    $f = vendas_filtros_da_url();
+    $f    = vendas_filtros_da_url();
+    $topo = vendas_topo($f);
+    // A busca e so da lista de baixo: o resultado do periodo nao muda com ela.
+    $r = vendas_relatorio(['busca' => ''] + $f);
 
-    $r = vendas_relatorio($f);
-    $pdvs = vendas_pdvs();
-    $formas = vendas_formas_rotulos();
-    $categorias = vendas_categorias();
+    $linhas = $r['linhas'];
+    foreach ($linhas as &$l) {
+        $l['nome'] = vendas_grupo_rotulo($r['agrupar'], $l, $topo['formas']);
+    }
+    unset($l);
+    if (in_array($r['agrupar'], ['dia', 'mes', 'hora', 'semana'], true)) {
+        $sinal = in_array($r['agrupar'], ['dia', 'mes'], true) ? -1 : 1;
+        usort($linhas, static fn (array $a, array $b): int => $sinal * strnatcmp((string) $a['grupo'], (string) $b['grupo']));
+    }
+    foreach ($linhas as $i => &$l) {
+        $l['posicao'] = $i + 1;
+    }
+    unset($l);
+    foreach (array_filter(explode(' ', normalizar_texto($f['busca'])), 'strlen') as $w) {
+        $linhas = array_filter($linhas, static fn (array $l): bool => str_contains(normalizar_texto($l['nome'] . ' ' . $l['ean'] . ' ' . $l['grupo']), $w));
+    }
 
-    ver('vendas_relatorio', compact('r', 'f', 'pdvs', 'formas', 'categorias'), 'Vendas');
+    // Forma de pagamento, PDV e custo fixo sao da venda inteira: com categoria
+    // filtrada, a conta honesta e so a dos itens.
+    $por_pdv = [];
+    $antes = $evolucao = null;
+    if ($f['categoria'] === '') {
+        foreach ($topo['pdvs'] as $id => $nome) {
+            $por_pdv[$id] = ['nome' => $nome] + vendas_relatorio(['busca' => '', 'agrupar' => 'forma', 'pdv_id' => $id] + $f)['resultado'];
+        }
+        uasort($por_pdv, static fn (array $a, array $b): int => $b['receita'] <=> $a['receita']);
+        $trecho = vendas_comparar_com($f['periodo'], $f['de'], $f['ate'], vendas_corte($topo['sync'], date('Y-m-d H:i:s')), date('Y-m-d'));
+        if ($trecho) {
+            $antes = vendas_total_entre($trecho[0], $trecho[1], ['pdv_id' => $f['pdv_id'], 'forma' => $f['forma']]) + ['nome' => $trecho[2]];
+        }
+        $evolucao = vendas_evolucao($f);
+    }
+    $achou  = count($linhas);
+    $linhas = array_slice($linhas, 0, max(VENDAS_LINHAS_POR_VEZ, min(3000, (int) ($_GET['n'] ?? 0))));
+    $n_vendas = $f['categoria'] === '' ? (int) $r['resultado']['vendas'] : array_sum(array_column(vendas_transacoes_dias(['busca' => ''] + $f), 'n'));
+
+    ver('vendas_relatorio', $topo + compact('r', 'linhas', 'achou', 'por_pdv', 'antes', 'evolucao', 'n_vendas'), vendas_titulo($f));
 }
 
 /**

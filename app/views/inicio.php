@@ -24,12 +24,12 @@ $saudacao = $hora < 5 || $hora >= 18 ? 'Boa noite' : ($hora < 12 ? 'Bom dia' : '
 $primeiro = explode(' ', trim((string) $u['nome']))[0];
 
 $periodos = [
-    'hoje'   => ['Hoje',   'Vendido hoje',      $h['total'], 'vs. ontem no mesmo horário', '/transacoes'],
-    'semana' => ['Semana', 'Vendido na semana', $s['total'], 'vs. semana passada até este horário',
-                 '/vendas?' . http_build_query(['de' => $s['de'], 'ate' => $h['data'], 'pdv_id' => $pdv_id ?: null])],
-    'mes'    => ['Mês',    'Vendido no mês',    $m['total'], 'vs. mês passado até este dia',
-                 '/dashboard?' . http_build_query(['periodo' => 'mes', 'pdv_id' => $pdv_id ?: null])],
+    'hoje'   => ['Hoje',   'Vendido hoje',      $h['total'], 'vs. ontem no mesmo horário'],
+    'semana' => ['Semana', 'Vendido na semana', $s['total'], 'vs. semana passada até este horário'],
+    'mes'    => ['Mês',    'Vendido no mês',    $m['total'], 'vs. mês passado até este dia'],
 ];
+// Um detalhamento so, o de Vendas, no periodo e no PDV que a capa mostra.
+$detalhes = static fn (string $chave): string => '/vendas?' . http_build_query(['periodo' => $chave, 'pdv_id' => $pdv_id ?: null, 'o' => 'inicio']);
 ?>
 <div class="gs" data-gestao>
 <div class="gs-ola">
@@ -62,14 +62,14 @@ foreach ($pdvs as $p) {
             <button type="button" data-aba="<?= $chave ?>" aria-pressed="<?= $chave === 'hoje' ? 'true' : 'false' ?>"><?= $p[0] ?></button>
         <?php endforeach; ?>
     </div>
-    <?php foreach ($periodos as $chave => [, $rotulo, $total, $contra, $link]): $v = $variacao[$chave]; ?>
+    <?php foreach ($periodos as $chave => [, $rotulo, $total, $contra]): $v = $variacao[$chave]; ?>
         <div data-corpo="<?= $chave ?>" <?= $chave === 'hoje' ? '' : 'hidden' ?>>
             <p class="gs-rotulo"><?= $rotulo ?></p>
             <p class="gs-valor"><span class="gs-dado"><?= moeda($total) ?></span></p>
             <?php if ($v !== null): ?>
                 <p class="gs-contra <?= $v > 0 ? 'gs-alta' : ($v < 0 ? 'gs-queda' : '') ?>"><span class="gs-dado"><?php if ($v !== 0): ?><span aria-hidden="true"><?= $v > 0 ? '▲' : '▼' ?></span><span class="gs-so-leitor"><?= $v > 0 ? 'Alta de' : 'Queda de' ?></span> <?php endif; ?><b><?= number_format(abs($v), 0, ',', '.') ?>%</b> <?= $contra ?></span></p>
             <?php endif; ?>
-            <a class="gs-detalhes" href="<?= e($link) ?>">Ver detalhes<?= icone('seta-dir') ?></a>
+            <a class="gs-detalhes" href="<?= e($detalhes($chave)) ?>">Ver detalhes<?= icone('seta-dir') ?></a>
         </div>
     <?php endforeach; ?>
 </section>
@@ -87,7 +87,7 @@ foreach ($pdvs as $p) {
     ?>
     <?= $dinheiro('Total do mês', (float) $m['total']) ?>
     <?= $dinheiro('Ticket médio', (float) $m['ticket']) ?>
-    <div class="gs-metrica"><span>Transações</span><strong class="gs-dado"><?= number_format((int) $m['vendas'], 0, ',', '.') ?></strong><small>no mês</small></div>
+    <div class="gs-metrica"><span>Vendas</span><strong class="gs-dado"><?= number_format((int) $m['vendas'], 0, ',', '.') ?></strong><small>no mês</small></div>
 </div>
 </div>
 
@@ -103,7 +103,7 @@ foreach ($pdvs as $p) {
 <section class="cartao gs-semana">
     <?php $ultima = end($sete_dias); ?>
     <div class="gs-cabeca">
-        <h2>Vendas da semana</h2>
+        <h2>Últimos 7 dias</h2>
         <p data-dia-escolhido aria-live="polite"><span>Hoje</span> <b class="gs-dado"><?= moeda($ultima['valor']) ?></b></p>
     </div>
     <div class="gs-barras">

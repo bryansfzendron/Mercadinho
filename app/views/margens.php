@@ -200,5 +200,5 @@ $nome_faixa = static fn (string $f): string => ['sem_custo' => 'Sem custo', 'ign
 <?php endif; ?>
 <dialog class="cf-dialogo mg-dialogo" id="mg-dialogo" aria-labelledby="mg-d-titulo"><h2 id="mg-d-titulo"></h2><div data-corpo></div></dialog>
 </div>
-<script src="/assets/lista.js?v=2" defer></script>
+<script src="/assets/lista.js?v=3" defer></script>
 <script src="/assets/margens.js?v=4" defer></script>

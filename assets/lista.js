@@ -26,7 +26,7 @@
         lista.addEventListener('submit', (ev) => { if (ev.target.method === 'get' && !ev.defaultPrevented) carregando(destino(ev.target)); });
         // O campo de escolha envia com form.submit(), que nao dispara "submit".
         lista.addEventListener('change', (ev) => {
-            if (ev.target.tagName === 'SELECT' && ev.target.form && ev.target.form.method === 'get') carregando(destino(ev.target.form));
+            if (ev.target.closest('.vf-escolha') && ev.target.form && ev.target.form.method === 'get') carregando(destino(ev.target.form));
         });
         lista.addEventListener('click', (ev) => {
             const a = ev.target.closest('.pr-chips a, .gs-abas a');
@@ -110,7 +110,8 @@
                 anotar();
                 lista.querySelector('[data-mais]').replaceWith(doc.adoptNode(nova.querySelector('[data-mais]')));
                 const primeiro = ul.children[tinha];
-                if (primeiro) primeiro.querySelector('a').focus({ preventScroll: true });
+                const alvo = primeiro && primeiro.querySelector('a, button, summary');
+                if (alvo) alvo.focus({ preventScroll: true });
             } catch (e) {
                 delete botao.dataset.indo;
                 botao.textContent = 'Não deu para carregar. Tentar de novo';

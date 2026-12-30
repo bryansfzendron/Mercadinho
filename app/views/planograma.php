@@ -118,5 +118,5 @@ $un = static fn (float $n): string => qtd_fmt($n) . ' un';
 </div>
 <script src="/assets/scanner.js?v=4" defer></script>
 <script src="/assets/camera.js?v=1" defer></script>
-<script src="/assets/lista.js?v=2" defer></script>
+<script src="/assets/lista.js?v=3" defer></script>
 <script src="/assets/repor.js?v=1" defer></script>

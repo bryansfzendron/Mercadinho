@@ -20,7 +20,7 @@ $curtos = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
     $anos = array_unique(array_map(static fn (array $l): string => substr((string) $l['dia'], 0, 4), $d['dias']));
     $formato = count($anos) > 1 ? 'd/m/Y' : 'd/m';
     ?>
-    <p class="vendido-titulo">Por ponto de venda</p>
+    <p class="vendido-titulo"><?= $varios ? 'Vendeu mais em ' . e(nome_exibir((string) $d['pdvs'][0]['pdv'])) : 'Por ponto de venda' ?></p>
     <ul class="itens-compra">
         <?php foreach ($d['pdvs'] as $p): ?>
             <li>

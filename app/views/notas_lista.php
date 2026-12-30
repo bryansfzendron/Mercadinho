@@ -130,4 +130,4 @@ $filtrada = $busca !== '' || $conferir || $forn > 0;
 </div>
 <?php endif; ?>
 </div>
-<script src="/assets/lista.js?v=2" defer></script>
+<script src="/assets/lista.js?v=3" defer></script>

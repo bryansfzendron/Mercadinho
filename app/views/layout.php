@@ -11,7 +11,7 @@ $bipe_notas = $rota === '/bipar' && ($_GET['de'] ?? '') === 'notas'; // acende d
 <?php $vitrine = str_starts_with($rota, '/empresa'); // quem compra: tema claro proprio ?>
 <?php $inicio = $usuario && $rota === '/';
       // As telas de gestao que ja usam o mesmo tema claro.
-      $gestao = $inicio || ($usuario && preg_match('#^/((produtos|notas)(/\d+)?|config(/.*)?|loja|catalogo(/\d+)?|escanear|bipar|manual|sem-planograma|margens|planograma(/.*)?)$#', $rota)); ?>
+      $gestao = $inicio || ($usuario && preg_match('#^/((produtos|notas)(/\d+)?|config(/.*)?|loja|catalogo(/\d+)?|escanear|bipar|manual|sem-planograma|margens|vendas(/transacoes)?|planograma(/.*)?)$#', $rota)); ?>
 <meta name="theme-color" content="<?= $vitrine || $gestao ? '#fff8f0' : '#071c3d' ?>">
 <title><?= e($titulo) ?> · Alpha Market</title>
 <?php // O puxar-para-atualizar pede a sincronizacao por POST, e toda rota que
@@ -30,7 +30,7 @@ $bipe_notas = $rota === '/bipar' && ($_GET['de'] ?? '') === 'notas'; // acende d
 <link rel="stylesheet" href="/assets/app.css?v=86">
 <?php if ($vitrine || $gestao): ?><link rel="stylesheet" href="/assets/vitrine.css?v=2">
 <?php endif; ?>
-<?php if ($gestao): ?><link rel="stylesheet" href="/assets/gestao.css?v=11">
+<?php if ($gestao): ?><link rel="stylesheet" href="/assets/gestao.css?v=12">
 <?php endif; ?>
 </head>
 <body<?= $gestao ? ' class="vitrine gestao"' : ($vitrine ? ' class="vitrine"' : '') ?>>
@@ -73,8 +73,9 @@ $bipe_notas = $rota === '/bipar' && ($_GET['de'] ?? '') === 'notas'; // acende d
 
 <?php if ($usuario): ?>
 <nav class="barra">
-    <?php // /transacoes e tela de dentro do inicio: acende "Inicio", nao "Loja". ?>
-    <a href="/"          class="<?= in_array($rota, ['/', '/transacoes'], true) ? 'ativo' : '' ?>">
+    <?php // Vendas aberta pelo "Ver detalhes" (o=inicio) continua sendo Inicio, nao Loja. ?>
+    <?php $do_inicio = str_starts_with($rota, '/vendas') && ($_GET['o'] ?? '') === 'inicio'; ?>
+    <a href="/"          class="<?= $rota === '/' || $do_inicio ? 'ativo' : '' ?>">
         <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 11.5 12 4l9 7.5"/>
             <path d="M5.5 10v8.5a1 1 0 0 0 1 1H9a1 1 0 0 0 1-1v-4h4v4a1 1 0 0 0 1 1h2.5a1 1 0 0 0 1-1V10"/>
@@ -112,7 +113,7 @@ $bipe_notas = $rota === '/bipar' && ($_GET['de'] ?? '') === 'notas'; // acende d
             <rect x="13" y="13" width="7" height="7" rx="1.5"/>
         </svg></span>Produtos
     </a>
-    <a href="/loja"      class="<?= in_array($rota, ['/loja', '/sem-planograma', '/planograma', '/promocoes', '/margens', '/metas'], true) || str_starts_with($rota, '/catalogo') || str_starts_with($rota, '/planograma/') || str_starts_with($rota, '/vendas') || str_starts_with($rota, '/promocao/') || str_starts_with($rota, '/lojinha') ? 'ativo' : '' ?>">
+    <a href="/loja"      class="<?= in_array($rota, ['/loja', '/sem-planograma', '/planograma', '/promocoes', '/margens', '/metas'], true) || str_starts_with($rota, '/catalogo') || str_starts_with($rota, '/planograma/') || (str_starts_with($rota, '/vendas') && !$do_inicio) || str_starts_with($rota, '/promocao/') || str_starts_with($rota, '/lojinha') ? 'ativo' : '' ?>">
         <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M6 8h12l-1 12a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 8Z"/>
             <path d="M9 8V6a3 3 0 0 1 6 0v2"/>
@@ -122,8 +123,8 @@ $bipe_notas = $rota === '/bipar' && ($_GET['de'] ?? '') === 'notas'; // acende d
 <?php endif; ?>
 
 <?php // Na lojinha, quem compra nao tem login: o puxao so recarrega (estoque e conta). ?>
-<?php // A Inicio, a Loja e o Catalogo desenham o proprio #puxar, na linha do subtitulo. ?>
-<?php if (!$inicio && !in_array($rota, ['/loja', '/catalogo'], true) && ($usuario || in_array($rota, ['/empresa', '/empresa/conta'], true))): ?>
+<?php // Quem ja desenhou o proprio #puxar, na linha do subtitulo (puxar_linha), nao ganha outro. ?>
+<?php if (!str_contains($conteudo, 'id="puxar"') && ($usuario || in_array($rota, ['/empresa', '/empresa/conta'], true))): ?>
 <!-- puxar para baixo (puxar-atualizar.js) -->
 <?php $su = $usuario ? sync_ultimo_texto(sync_ultimo()) : ''; ?>
 <div id="puxar" aria-live="polite">
@@ -144,7 +145,7 @@ $bipe_notas = $rota === '/bipar' && ($_GET['de'] ?? '') === 'notas'; // acende d
 <script src="/assets/filtro-direto.js?v=1" defer></script>
 <?php // inicio.js: o menu do avatar e a tela Inicio; nas outras sai fora. ?>
 <script src="/assets/inicio.js?v=6" defer></script>
-<script src="/assets/puxar-atualizar.js?v=8" defer></script>
+<script src="/assets/puxar-atualizar.js?v=9" defer></script>
 <script>
 // O trilho de abas rola para o lado quando nao cabe; a aba ativa tem de
 // aparecer sem a pessoa ir procurar. Mexe so no trilho, nunca na pagina.

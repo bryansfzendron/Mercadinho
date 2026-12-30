@@ -1396,10 +1396,9 @@ function vendas_relatorio(array $f): array
     }
 
     // Categoria e um filtro exato (a busca acima ja cobre o texto livre).
-    $categoria = trim((string) ($f['categoria'] ?? ''));
-    if ($categoria !== '') {
-        $onde .= ' AND vi.categoria = ?';
-        $args[] = $categoria;
+    if ($categorias = vendas_categorias_do_filtro($f)) {
+        $onde .= ' AND vi.categoria IN (' . implode(',', array_fill(0, count($categorias), '?')) . ')';
+        array_push($args, ...$categorias);
     }
 
     // Uma linha por (grupo, produto): o custo e por produto, entao o CMV so
@@ -1427,6 +1426,18 @@ function vendas_relatorio(array $f): array
           LIMIT 20000',
         $args
     );
+
+    // O TouchPay renomeou as categorias: as grafias da mesma viram uma linha so.
+    if ($chave === 'categoria') {
+        $nomes = [];
+        foreach (vendas_categorias() as $nome => $grafias) {
+            $nomes += array_fill_keys($grafias, $nome);
+        }
+        foreach ($linhas as &$l) {
+            $l['grupo'] = $nomes[$l['grupo']] ?? $l['grupo'];
+        }
+        unset($l);
+    }
 
     $p = custos_parametros();
     $por_pdv_forma = vendas_por_pdv_forma($f);
@@ -1539,23 +1550,33 @@ function vendas_transacoes_filtro(array $f): array
 
     // Transacao e no bolo (nao por item), entao a categoria filtra pela compra
     // que LEVOU algo daquela categoria, nao pelos itens dela um a um.
-    $categoria = trim((string) ($f['categoria'] ?? ''));
-    if ($categoria !== '') {
-        $onde .= ' AND EXISTS (SELECT 1 FROM venda_itens vi WHERE vi.venda_id = v.id AND vi.categoria = ?)';
-        $args[] = $categoria;
+    if ($categorias = vendas_categorias_do_filtro($f)) {
+        $onde .= ' AND EXISTS (SELECT 1 FROM venda_itens vi WHERE vi.venda_id = v.id AND vi.categoria IN ('
+               . implode(',', array_fill(0, count($categorias), '?')) . '))';
+        array_push($args, ...$categorias);
     }
     return [$onde, $args];
 }
 
-/** Quantas transacoes o filtro pega, para a paginacao. */
-function vendas_transacoes_contar(array $f): int
+/**
+ * Quantas vendas e quanto somam, por dia, no recorte INTEIRO: o subtotal do dia
+ * nao pode depender de onde a pagina cortou.
+ *
+ * @return array<string,array{n:int,total:float}> 'Y-m-d' => contagem e soma
+ */
+function vendas_transacoes_dias(array $f): array
 {
     [$onde, $args] = vendas_transacoes_filtro($f);
-    return (int) qv('SELECT COUNT(*) FROM vendas v WHERE ' . $onde, $args);
+    $r = [];
+    foreach (q('SELECT DATE(v.data_hora) AS dia, COUNT(*) AS n, COALESCE(SUM(v.valor_pago), 0) AS total
+                  FROM vendas v WHERE ' . $onde . ' GROUP BY DATE(v.data_hora) ORDER BY dia DESC', $args) as $l) {
+        $r[(string) $l['dia']] = ['n' => (int) $l['n'], 'total' => (float) $l['total']];
+    }
+    return $r;
 }
 
 /**
- * Uma pagina de transacoes, da mais recente para a mais antiga.
+ * Uma pagina de transacoes, da mais recente para a mais antiga ($f['por'] = 'valor' poe a maior antes).
  *
  * Ordem cronologica de proposito: esta tela responde "o que saiu agora ha
  * pouco", enquanto o resumo responde "o que vende mais".
@@ -1570,7 +1591,7 @@ function vendas_transacoes(array $f, array $pag): array
            FROM vendas v
       LEFT JOIN loja_pdvs p ON p.id = v.pdv_id
           WHERE ' . $onde . '
-       ORDER BY v.data_hora DESC, v.id DESC
+       ORDER BY ' . (($f['por'] ?? '') === 'valor' ? 'v.valor_pago DESC, ' : '') . 'v.data_hora DESC, v.id DESC
           LIMIT ' . (int) $pag['limite'] . ' OFFSET ' . (int) $pag['offset'],
         array_merge(['sem PDV'], $args)
     );
@@ -1622,17 +1643,55 @@ function vendas_pdvs(): array
     );
 }
 
-/** Categorias com item vendido, para o filtro da tela. Produto sem categoria fica fora da lista. */
+/**
+ * A mesma categoria escrita de outro jeito da a mesma chave: em 30/10/2026 o
+ * TouchPay renomeou todas ("BEBIDAS 1" virou "BEBIDAS") e ha grafias com e sem
+ * virgula, "E" e "GOLOSEIMAS". Funcao pura.
+ */
+function vendas_categoria_chave(string $nome): string
+{
+    $t = ' ' . str_replace('GOLOSEIMAS', 'GULOSEIMAS', normalizar_texto($nome)) . ' ';
+    return trim((string) preg_replace(['/ 1 $/', '/ E (?=.)/', '/\s+/'], ' ', $t));
+}
+
+/**
+ * Categorias com item vendido, para o filtro da tela: nome legivel => as grafias
+ * dela no banco. Produto sem categoria fica fora da lista.
+ *
+ * @return array<string,string[]>
+ */
 function vendas_categorias(): array
 {
-    return array_column(q(
-        "SELECT DISTINCT vi.categoria AS categoria
+    return vendas_categorias_juntar(array_column(q(
+        "SELECT vi.categoria AS categoria, MAX(vi.venda_id) AS ultima
            FROM venda_itens vi
            JOIN vendas v ON v.id = vi.venda_id
           WHERE vi.categoria IS NOT NULL AND vi.categoria <> ''
             AND " . conta_venda_sql('v.pdv_id') . "
-       ORDER BY vi.categoria"
-    ), 'categoria');
+       GROUP BY vi.categoria ORDER BY ultima DESC"
+    ), 'categoria'));
+}
+
+/** Funcao pura. @param string[] $grafias da usada por ultimo para a mais antiga: o nome e o de hoje */
+function vendas_categorias_juntar(array $grafias): array
+{
+    $por_chave = [];
+    foreach ($grafias as $g) {
+        $por_chave[vendas_categoria_chave((string) $g)][] = (string) $g;
+    }
+    $r = [];
+    foreach ($por_chave as $lista) {
+        $r[nome_exibir((string) preg_replace('/ 1$/', '', $lista[0]))] = $lista;
+    }
+    ksort($r);
+    return $r;
+}
+
+/** As grafias que o filtro de categoria procura; `categorias` ja vem pronta de vendas_filtros_da_url(). */
+function vendas_categorias_do_filtro(array $f): array
+{
+    $uma = trim((string) ($f['categoria'] ?? ''));
+    return $f['categorias'] ?? ($uma !== '' ? [$uma] : []);
 }
 
 /**
@@ -1655,6 +1714,110 @@ function vendas_periodos(): array
         'dias30'   => ['30 dias',      date('Y-m-d', strtotime('-29 days')), $hoje, '30 dias'],
         'hoje'     => ['Hoje',         $hoje, $hoje, 'Hoje'],
     ];
+}
+
+/**
+ * Os periodos das telas de venda, com chave propria: no dia 30, "Mês corrente"
+ * e "30 dias" tem as mesmas datas, e comparar datas acendia os dois.
+ *
+ * @return array<string,array{0:string,1:string,2:string}> chave => rotulo, de, ate
+ */
+function vendas_periodos_tela(?string $hoje = null): array
+{
+    $hoje ??= date('Y-m-d');
+    $d = new DateTimeImmutable($hoje);
+    $ontem = $d->modify('-1 day')->format('Y-m-d');
+    return [
+        'hoje'    => ['Hoje', $hoje, $hoje],
+        'ontem'   => ['Ontem', $ontem, $ontem],
+        'semana'  => ['Semana', vendas_semana($hoje)[0], $hoje],
+        'mes'     => ['Mês corrente', $d->format('Y-m-01'), $hoje],
+        'passado' => ['Mês passado', $d->modify('first day of last month')->format('Y-m-d'), $d->modify('last day of last month')->format('Y-m-d')],
+        'dias30'  => ['30 dias', $d->modify('-29 days')->format('Y-m-d'), $hoje],
+    ];
+}
+
+/**
+ * O trecho do passado contra o qual o periodo se compara, cortado no mesmo ponto
+ * quando ele ainda corre. Hoje, semana e mes usam os trechos da capa, para os
+ * dois lugares darem o mesmo %. Funcao pura.
+ *
+ * @param ?string $corte vendas_corte(): sem ele, periodo que inclui hoje nao tem base justa
+ * @return ?array{0:string,1:string,2:string} de, ate e como se chama
+ */
+function vendas_comparar_com(string $chave, string $de, string $ate, ?string $corte, string $hoje): ?array
+{
+    $corre = $ate >= $hoje;
+    if ($corre && $corte === null) {
+        return null;
+    }
+    if ($corre && in_array($chave, ['hoje', 'semana', 'mes'], true)) {
+        return [...vendas_trechos_anteriores($corte)[$chave],
+            ['hoje' => 'ontem até ' . substr($corte, 11, 5), 'semana' => 'semana passada até este ponto', 'mes' => 'mês passado até este ponto'][$chave]];
+    }
+    $ini = new DateTimeImmutable($de);
+    if ($chave === 'passado') {
+        $antes = $ini->modify('first day of last month');
+        return [$antes->format('Y-m-d 00:00:00'), $antes->format('Y-m-t 23:59:59'), mes_nome($antes->format('Y-m-d')) . ' inteiro'];
+    }
+    $dias = (int) $ini->diff(new DateTimeImmutable($ate))->days + 1;
+    $fim  = (new DateTimeImmutable($ate))->modify("-$dias days")->format('Y-m-d');
+    return [$ini->modify("-$dias days")->format('Y-m-d 00:00:00'), $fim . ' ' . ($corre ? substr($corte, 11) : '23:59:59'),
+        $dias === 1 ? 'dia anterior' : 'os ' . $dias . ' dias anteriores' . ($corre ? ' até este ponto' : '')];
+}
+
+/** Vendas e faturamento entre dois instantes, com o PDV e a forma do filtro. @return array{n:int,total:float} */
+function vendas_total_entre(string $de, string $ate, array $f): array
+{
+    [$onde, $args] = vendas_filtro_sql(['de' => substr($de, 0, 10), 'ate' => substr($ate, 0, 10)] + $f);
+    $r = q1('SELECT COUNT(*) AS n, COALESCE(SUM(v.valor_pago), 0) AS total FROM vendas v WHERE ' . $onde . ' AND v.data_hora BETWEEN ? AND ?',
+        array_merge($args, [$de, $ate]));
+    return ['n' => (int) $r['n'], 'total' => (float) $r['total']];
+}
+
+/**
+ * As barras da evolucao: por hora num dia so, por dia ate tres meses, por mes acima.
+ *
+ * @return array{unidade:string, barras:array<int,array{rotulo:string,nome:string,valor:float}>}
+ */
+function vendas_evolucao(array $f): array
+{
+    [$onde, $args] = vendas_filtro_sql($f);
+    $dias = (int) (new DateTimeImmutable($f['de']))->diff(new DateTimeImmutable($f['ate']))->days + 1;
+    $unidade = $dias === 1 ? 'hora' : ($dias <= 92 ? 'dia' : 'mês');
+    $coluna = ['hora' => 'HOUR(v.data_hora)', 'dia' => 'DATE(v.data_hora)', 'mês' => "DATE_FORMAT(v.data_hora, '%Y-%m')"][$unidade];
+    $por = array_map('floatval', array_column(q("SELECT $coluna AS k, SUM(v.valor_pago) AS total FROM vendas v WHERE $onde GROUP BY k", $args), 'total', 'k'));
+    $barras = [];
+    if ($unidade === 'hora') {
+        $fim = $f['ate'] === date('Y-m-d') ? max((int) date('G'), ...array_keys($por ?: [0 => 0])) : 23;
+        for ($h = $por ? min(6, min(array_keys($por))) : 6; $h <= $fim; $h++) {
+            $barras[] = ['rotulo' => $h . 'h', 'nome' => 'das ' . $h . 'h às ' . ($h + 1) . 'h', 'valor' => $por[$h] ?? 0.0];
+        }
+    } elseif ($unidade === 'dia') {
+        foreach (grafico_serie_diaria($por, $f['de'], $f['ate']) as $b) {
+            $barras[] = ['rotulo' => date($dias > 31 ? 'd/m' : 'j', strtotime($b['data'])), 'nome' => mb_strtolower(dia_semana_longo($b['data'])) . ', ' . date('d/m', strtotime($b['data'])), 'valor' => $b['valor']];
+        }
+    } else {
+        for ($m = new DateTimeImmutable(substr($f['de'], 0, 7) . '-01'); $m->format('Y-m-d') <= $f['ate']; $m = $m->modify('+1 month')) {
+            $barras[] = ['rotulo' => $m->format('m/y'), 'nome' => mes_nome($m->format('Y-m-d')) . ' de ' . $m->format('Y'), 'valor' => $por[$m->format('Y-m')] ?? 0.0];
+        }
+    }
+    return ['unidade' => $unidade, 'barras' => $barras];
+}
+
+/** Como a linha de um agrupamento se chama na tela. Funcao pura. */
+function vendas_grupo_rotulo(string $agrupar, array $l, array $formas): string
+{
+    $g = (string) $l['grupo'];
+    return match ($agrupar) {
+        'produto' => nome_exibir((string) $l['descricao'] !== '' ? (string) $l['descricao'] : $g),
+        'dia'     => ucfirst(dia_semana_longo($g)) . ', ' . date('d/m/Y', strtotime($g)),
+        'mes'     => ucfirst(mes_nome($g . '-01')) . ' de ' . substr($g, 0, 4),
+        'hora'    => 'Das ' . $g . 'h às ' . ((int) $g + 1) . 'h',
+        'semana'  => ['', 'Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'][(int) $g] ?? $g,
+        'forma'   => (string) ($formas[$g] ?? $g),
+        default   => nome_exibir($g),
+    };
 }
 
 /**

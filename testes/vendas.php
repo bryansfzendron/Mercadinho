@@ -167,6 +167,26 @@ checar('sem categoria nao filtra', vendas_transacoes_filtro([])[0], vendas_filtr
 // -------------------------------------------------- lista de transacoes
 // A paginacao e onde mora o erro de um: pagina zero, pagina alem do fim e
 // lista vazia precisam todas devolver algo que a tela saiba desenhar.
+checar('grafias da mesma categoria', array_map('vendas_categoria_chave', ['BEBIDAS 1', 'Bebidas', 'CHOCOLATES DOCES E GOLOSEIMAS', 'CHOCOLATES, DOCES E GULOSEIMAS', 'SALGADINHOS e APERITIVOS']),
+    ['BEBIDAS', 'BEBIDAS', 'CHOCOLATES DOCES GULOSEIMAS', 'CHOCOLATES DOCES GULOSEIMAS', 'SALGADINHOS APERITIVOS']);
+checar('juntas guardam as duas grafias', array_values(vendas_categorias_juntar(['BEBIDAS', 'FRIOS', 'BEBIDAS 1'])), [['BEBIDAS', 'BEBIDAS 1'], ['FRIOS']]);
+checar('filtro por varias grafias', vendas_transacoes_filtro(['categorias' => ['BEBIDAS', 'BEBIDAS 1']])[1], ['Ok', 'BEBIDAS', 'BEBIDAS 1']);
+
+$pt = vendas_periodos_tela('2026-12-30');
+checar('dia 30: mes e 30 dias tem as mesmas datas, com chaves proprias', [$pt['mes'][1], $pt['dias30'][1]], ['2026-12-01', '2026-12-01']);
+checar('semana comeca no domingo', $pt['semana'][1], '2026-12-27');
+checar('mes passado inteiro', array_slice($pt['passado'], 1), ['2026-11-01', '2026-11-30']);
+checar('dia 31 nao pula o mes passado', array_slice(vendas_periodos_tela('2026-12-31')['passado'], 1), ['2026-11-01', '2026-11-30']);
+$cmp = static fn (string $k, string $de, string $ate, ?string $c = '2026-12-30 14:47:00'): ?array => vendas_comparar_com($k, $de, $ate, $c, '2026-12-30');
+checar('hoje contra ontem ate a mesma hora', array_slice($cmp('hoje', '2026-12-30', '2026-12-30'), 0, 2), ['2026-12-29 00:00:00', '2026-12-29 14:47:00']);
+checar('ontem contra anteontem inteiro', array_slice($cmp('ontem', '2026-12-29', '2026-12-29'), 0, 2), ['2026-12-28 00:00:00', '2026-12-28 23:59:59']);
+checar('mes passado contra o anterior inteiro', array_slice($cmp('passado', '2026-11-01', '2026-11-30'), 0, 2), ['2026-10-01 00:00:00', '2026-10-31 23:59:59']);
+checar('30 dias contra os 30 antes, na mesma hora', array_slice($cmp('dias30', '2026-12-01', '2026-12-30'), 0, 2), ['2026-11-01 00:00:00', '2026-11-30 14:47:00']);
+checar('sem coleta boa nao compara o que ainda corre', $cmp('hoje', '2026-12-30', '2026-12-30', null), null);
+checar('mas o fechado compara', $cmp('ontem', '2026-12-29', '2026-12-29', null) !== null, true);
+checar('recorte por extenso', [periodo_extenso('2026-12-01', '2026-12-30'), periodo_extenso('2026-11-28', '2026-12-04'), periodo_extenso('2026-12-30', '2026-12-30'), periodo_extenso('2025-12-30', '2026-01-02')],
+    ['1 a 30 de dezembro de 2026', '28 de novembro a 4 de dezembro de 2026', '30 de dezembro de 2026', '30 de dezembro de 2025 a 2 de janeiro de 2026']);
+
 $pg = vendas_paginacao(137, 1, 50);
 checar('primeira pagina comeca em 1', $pg['de'], 1);
 checar('e termina em 50', $pg['ate'], 50);

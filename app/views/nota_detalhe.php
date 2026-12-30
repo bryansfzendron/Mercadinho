@@ -462,4 +462,4 @@ $lancada = preg_match('/^[a-z0-9]{1,40}$/', (string) ($_GET['lancada'] ?? '')) ?
 })();
 </script>
 <?php endif; ?>
-<script src="/assets/lista.js?v=2" defer></script>
+<script src="/assets/lista.js?v=3" defer></script>
