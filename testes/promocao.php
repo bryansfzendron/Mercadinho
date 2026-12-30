@@ -275,18 +275,23 @@ checar('contagem por mercadinho', promocoes_contagem_por_pdv($sug, $ret), [
     1 => ['sugeridas' => 2, 'retirar' => 0],
     2 => ['sugeridas' => 1, 'retirar' => 1],
 ]);
-$pdv_item = static fn ($a) => (int) $a['item']['pdv_id'];
-checar('0 e todos', count(promocoes_do_pdv($sug, 0, $pdv_item)), 3);
-checar('so os do mercadinho 1', count(promocoes_do_pdv($sug, 1, $pdv_item)), 2);
-checar('mercadinho sem nada', promocoes_do_pdv($sug, 9, $pdv_item), []);
-$tp = [['pdv_id' => 1], ['pdv_id' => null], ['pdv_id' => 2], ['pdv_id' => 0]];
-checar('promocao para todos os PDVs aparece em qualquer filtro',
-    promocoes_do_pdv($tp, 2, static fn ($l) => $l['pdv_id']), [['pdv_id' => null], ['pdv_id' => 2]]);
-checar('rotulo com trabalho', promocoes_rotulo_pdv('Centro', ['sugeridas' => 5, 'retirar' => 1]),
-    'Centro · 5 pedem promoção · 1 vencido');
-checar('rotulo no singular', promocoes_rotulo_pdv('Centro', ['sugeridas' => 1, 'retirar' => 0]),
-    'Centro · 1 pede promoção');
-checar('rotulo sem nada', promocoes_rotulo_pdv('Centro', []), 'Centro · nada pendente');
+
+// --------------------------------------------- um card por produto
+$an = static fn (int $pdv, string $cod, int $ext, ?string $img = null): array => ['codigo' => $cod,
+    'item' => ['pdv_id' => $pdv, 'externo_produto_id' => $ext, 'descricao' => 'LEITE ITAMBE 1L', 'imagem' => $img]];
+$g = promocoes_agrupar([$an(1, '789', 5), $an(2, '456', 6), $an(3, '789', 5, 'foto'), $an(1, '', 7), $an(2, '', 8)]);
+checar('mesmo codigo vira um card, na ordem de chegada', array_map(static fn ($x) => count($x['linhas']), $g), [2, 1, 1, 1]);
+checar('a foto vem de qualquer mercadinho', $g[0]['imagem'], 'foto');
+checar('sem codigo nao se misturam', [$g[2]['linhas'][0]['item']['externo_produto_id'], $g[3]['linhas'][0]['item']['externo_produto_id']], [7, 8]);
+
+// --------------------------------------------- descartar
+$pausa = ['validade' => '2027-01-10', 'ate' => '2027-01-06'];
+checar('descartada espera', promocao_pausa_ate($pausa, '2027-01-10', '2027-01-05'), '2027-01-06');
+checar('volta no dia marcado', promocao_pausa_ate($pausa, '2027-01-10', '2027-01-06'), null);
+checar('lote novo volta na hora', promocao_pausa_ate($pausa, '2027-02-01', '2027-01-05'), null);
+checar('nunca descartada', promocao_pausa_ate(null, '2027-01-10', '2027-01-05'), null);
+
+checar('bazar vencido e data estranha', [promocao_validade_estranha('BAZAR 1'), promocao_validade_estranha('BEBIDAS'), promocao_validade_estranha(null)], [true, false, false]);
 
 printf("\n%d passaram, %d falharam\n", $ok, $falhou);
 exit($falhou > 0 ? 1 : 0);

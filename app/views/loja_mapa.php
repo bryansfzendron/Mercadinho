@@ -53,7 +53,7 @@ if ($tem_loja) {
 <?= conta_aviso_loja() ?>
 
 <?php if ($tem_loja && $vencidos['total'] > 0): ?>
-<a class="gs-alerta lo-vencidos" href="/promocoes?pdv=0#pv-cartao">
+<a class="gs-alerta lo-vencidos" href="/promocoes#pv-cartao">
     <?= icone('alerta') ?>
     <span><strong><?= $pl($vencidos['total'], 'vencido', 'vencidos') ?> na prateleira</strong>
         <?= $vencidos['total'] === 1 ? 'Venceu' : 'O mais antigo venceu' ?> em <?= data_fmt($vencidos['desde']) ?>. Retire da gôndola e zere o estoque.</span>

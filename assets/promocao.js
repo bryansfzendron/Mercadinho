@@ -98,7 +98,7 @@
             }
             // Prejuizo se diz "perde", nao "sobra R$ -0,09".
             elConta.textContent = 'De ' + moeda(preco) + ' por ' + moeda(a.preco)
-                + ' · ' + a.fator.toFixed(2).replace('.', ',') + '× o custo · '
+                + ' · ' + Math.round((a.fator - 1) * 100) + '% sobre o custo · '
                 + (a.sobra >= 0 ? 'sobram ' : 'perde ') + moeda(Math.abs(a.sobra))
                 + ' por unidade depois das taxas'
                 + (a.abaixoPiso ? '. Abaixo do piso: cada venda dá prejuízo.' : '.');

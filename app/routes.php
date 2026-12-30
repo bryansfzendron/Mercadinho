@@ -119,6 +119,7 @@ function despachar(string $rota): void
     if ($rota === '/api/planograma/buscar' && $m === 'GET')  { rota_api_planograma_buscar($u); return; }
     if ($rota === '/api/planograma/salvar' && $m === 'POST') { rota_api_planograma_salvar($u); return; }
     if ($rota === '/api/promocao/criar' && $m === 'POST') { rota_api_promocao_criar($u); return; }
+    if ($rota === '/api/promocao/descartar' && $m === 'POST') { rota_api_promocao_descartar($u); return; }
     if ($rota === '/api/vendas/sincronizar' && $m === 'POST') { rota_vendas_sincronizar($u); return; }
 
     if (preg_match('#^/api/notas/(\d+)/status$#', $rota, $mm)) {
@@ -1227,6 +1228,7 @@ function rota_promocao(array $u, int $pdv_id, int $produto_externo): void
         http_response_code(404);
         ver('erro', ['codigo' => 404, 'mensagem' => 'Item nao encontrado na loja'], 'Nao encontrado');
     }
+    $dados['outros'] = promocoes_nos_pdvs([$produto_externo])[$produto_externo] ?? [];
     ver('promocao', $dados, 'Promoção');
 }
 
@@ -1248,43 +1250,44 @@ function rota_promocoes(array $u): void
         $valendo = array_values(array_filter($todas, static fn ($l) => $l['valido'] && $l['fim'] >= $hoje));
         usort($valendo, static fn ($a, $b) => [$a['fim'], $a['produto']] <=> [$b['fim'], $b['produto']]);
         $limite = date('Y-m-d', strtotime('-30 days'));
-        // O corte em 15 fica para depois do filtro por mercadinho, abaixo.
         $encerradas = array_values(array_filter($todas,
             static fn ($l) => ($l['fim'] < $hoje || !$l['valido']) && $l['fim'] >= $limite));
     }
 
-    $busca = trim((string) ($_GET['q'] ?? ''));
+    $vendeu = static fn (array $l): array => $l + ['vendeu' => $l['pdv_id'] === 0 ? null : promocao_vendeu($l)];
+    usort($encerradas, static fn ($a, $b) => $b['fim'] <=> $a['fim']);
 
-    // O filtro por mercadinho fica lembrado na sessao: abrir um item e voltar
-    // pela aba nao pode cair de novo em "todos". ?pdv=0 volta para todos.
-    iniciar_sessao();
-    $pdvs   = loja_resumo();
-    $pdv_id = (int) ($_GET['pdv'] ?? ($_SESSION['promocoes_pdv'] ?? 0));
-    if (!in_array($pdv_id, array_map('intval', array_column($pdvs, 'id')), true)) {
-        $pdv_id = 0;
-    }
-    $_SESSION['promocoes_pdv'] = $pdv_id;
-    // A contagem e de antes do filtro: e ela que diz qual mercadinho escolher.
-    $contagem = promocoes_contagem_por_pdv($lista['sugeridas'], $lista['retirar']);
-
-    $da_linha = static fn (array $l): ?int => isset($l['pdv_id']) ? (int) $l['pdv_id'] : null;
-    $locais   = $tp !== null ? promocoes_locais(20, true) : promocoes_locais();
-
+    $busca = trim((string) ($_GET['criar'] ?? ''));
     ver('promocoes', [
         'busca'      => $busca,
-        'pdvs'       => $pdvs,
-        'pdv_id'     => $pdv_id,
-        'contagem'   => $contagem,
-        'achados'    => promocoes_buscar($busca, 40, $pdv_id),
-        'sugeridas'  => promocoes_do_pdv($lista['sugeridas'], $pdv_id, static fn ($a) => (int) $a['item']['pdv_id']),
-        'retirar'    => promocoes_do_pdv($lista['retirar'], $pdv_id, static fn ($a) => (int) $a['item']['pdv_id']),
+        'achados'    => promocoes_buscar($busca),
+        'pdvs'       => array_column(loja_resumo(), 'nome', 'id'),
+        'contagem'   => promocoes_contagem_por_pdv($lista['sugeridas'], $lista['retirar']),
+        'sugeridas'  => $lista['sugeridas'],
+        'pausadas'   => $lista['pausadas'],
+        'retirar'    => $lista['retirar'],
+        'retirados'  => promocoes_retirados_hoje(),
+        'nos_pdvs'   => promocoes_nos_pdvs(array_map(static fn ($a) => $a['item']['externo_produto_id'], $lista['sugeridas'])),
         'tp_ok'      => $tp !== null,
-        'valendo'    => promocoes_do_pdv($valendo, $pdv_id, $da_linha),
-        'encerradas' => array_slice(promocoes_do_pdv($encerradas, $pdv_id, $da_linha), 0, 15),
+        'valendo'    => array_map($vendeu, $valendo),
+        'encerradas' => array_map($vendeu, array_slice($encerradas, 0, 15)),
         // Com o painel respondendo, a lista de la ja mostra o que deu certo;
         // daqui so falta o que ele recusou. Fora do ar, o diario inteiro.
-        'locais'     => promocoes_do_pdv($locais, $pdv_id, $da_linha),
+        'locais'     => $tp !== null ? promocoes_locais(20, true) : promocoes_locais(),
+        'sync'       => q1('SELECT status FROM sync_estado WHERE fonte = ?', [sync_chave('loja')]),
     ], 'Promoções');
+}
+
+/** Descarta (ou devolve) as sugestoes marcadas: {itens: [{pdv, produto}], devolver}. */
+function rota_api_promocao_descartar(array $u): void
+{
+    exigir_csrf();
+    $c = corpo_json();
+    $feitos = 0;
+    foreach (array_slice((array) ($c['itens'] ?? []), 0, 100) as $i) {
+        $feitos += (int) promocao_descartar($u, (int) ($i['pdv'] ?? 0), (int) ($i['produto'] ?? 0), !empty($c['devolver']));
+    }
+    json_resposta($feitos ? ['ok' => true] : ['ok' => false, 'erro' => 'Este item mudou na loja. Atualize a página.'], $feitos ? 200 : 422);
 }
 
 /** Cria a promocao no TouchPay. 409 quando o preco mudou desde que a tela abriu. */

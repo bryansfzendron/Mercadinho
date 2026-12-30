@@ -741,7 +741,7 @@ function promocoes_enriquecer(array $linhas): array
     }
 
     $itens = [];
-    foreach (q('SELECT li.id, li.externo_produto_id, li.preco_venda, li.validade, li.estoque,
+    foreach (q('SELECT li.id, li.externo_produto_id, li.preco_venda, li.validade, li.estoque, li.imagem,
                        p.externo_id AS pdv_externo, p.ativo
                   FROM loja_itens li JOIN loja_pdvs p ON p.id = li.pdv_id
                  WHERE li.externo_produto_id IS NOT NULL AND p.unificado_para IS NULL
@@ -771,6 +771,9 @@ function promocoes_enriquecer(array $linhas): array
         $l['pdv_id']    = (int) $l['pdv_externo'] === 0 ? null : (int) ($pdvs[$l['pdv_externo']]['id'] ?? 0);
         $l['url']       = $item ? promocao_url((int) ($pdvs[(int) $item['pdv_externo']]['id'] ?? 0), $l['produto_externo']) : null;
         $l['validade']  = $item['validade'] ?? null;
+        $l['imagem']    = $item['imagem'] ?? null;
+        // Em "todos" o item e so o do primeiro PDV: o estoque dele nao fala pelos outros.
+        $l['estoque']   = $item && (int) $l['pdv_externo'] !== 0 ? (float) $item['estoque'] : null;
         // O preco do planograma e o que o caixa cobra; o "padrao" do
         // cadastro deles pode ser outro. Sem planograma, fica o padrao.
         $l['preco']     = $item && $item['preco_venda'] !== null ? (float) $item['preco_venda'] : $l['preco_padrao'];
@@ -970,9 +973,10 @@ function promocoes_buscar(string $busca, int $limite = 40, int $pdv_id = 0): arr
  *
  * E a lista de trabalho da aba Promocoes: o que pede promocao agora e o que
  * tem de sair da prateleira. Item que ja tem promocao valendo — criada por
- * aqui ou no painel — sai da lista de sugestoes: ja foi resolvido.
+ * aqui ou no painel — sai da lista de sugestoes: ja foi resolvido. E a que
+ * alguem descartou espera em `pausadas` ate a data de volta.
  *
- * @return array{sugeridas:array, retirar:array}
+ * @return array{sugeridas:array, retirar:array, pausadas:array}
  */
 function promocoes_sugeridas(int $usuario_id): array
 {
@@ -991,15 +995,147 @@ function promocoes_sugeridas(int $usuario_id): array
     $minimos   = margens_minimos();
     $sugeridas = [];
     $retirar   = [];
+    $pausadas  = [];
+    $pausas    = promocoes_pausas();
     foreach ($itens as $item) {
         $a = promocao_analisar($item, $usuario_id, $minimos);
         if ($a['sugestao']['acao'] === 'retirar') {
             $retirar[] = $a;
         } elseif ($a['sugestao']['acao'] === 'promocao' && !promocoes_do_item($item)) {
-            $sugeridas[] = $a;
+            $ate = promocao_pausa_ate($pausas[$item['pdv_id'] . '-' . $item['externo_produto_id']] ?? null, (string) $item['validade']);
+            if ($ate !== null) {
+                $pausadas[] = $a + ['ate' => $ate];
+            } else {
+                $sugeridas[] = $a;
+            }
         }
     }
-    return ['sugeridas' => $sugeridas, 'retirar' => $retirar];
+    return ['sugeridas' => $sugeridas, 'retirar' => $retirar, 'pausadas' => $pausadas];
+}
+
+/** Quantos dias a sugestao descartada fica fora da fila. */
+const PROMO_PAUSA_DIAS = 7;
+
+/**
+ * Ate quando a sugestao esta descartada; null quando ela vale. Funcao pura.
+ *
+ * Validade diferente da que foi descartada e outro lote: volta na hora.
+ *
+ * @param ?array $pausa validade e ate, de promocoes_descartadas
+ */
+function promocao_pausa_ate(?array $pausa, string $validade, ?string $hoje = null): ?string
+{
+    return $pausa && $pausa['validade'] === $validade && $pausa['ate'] > ($hoje ?? date('Y-m-d')) ? $pausa['ate'] : null;
+}
+
+/** As pausas que ainda valem: "pdv-produto externo" => linha. */
+function promocoes_pausas(): array
+{
+    try {
+        return array_column(q(
+            "SELECT CONCAT(pdv_id, '-', produto_externo_id) AS chave, validade, ate FROM promocoes_descartadas
+              WHERE ate > ? AND " . conta_pdv_sql('pdv_id'),
+            [date('Y-m-d')]
+        ), null, 'chave');
+    } catch (Throwable $e) {
+        // Tabela ainda nao criada pelo setup: a fila aparece inteira.
+        error_log('promocoes_pausas: ' . $e->getMessage());
+        return [];
+    }
+}
+
+/** Descarta a sugestao por PROMO_PAUSA_DIAS dias, ou a devolve para a fila. */
+function promocao_descartar(array $u, int $pdv_id, int $produto_externo, bool $devolver): bool
+{
+    $item = promocao_item($pdv_id, $produto_externo);
+    if (!$item || !$item['validade']) {
+        return false;
+    }
+    if ($devolver) {
+        exec_sql('DELETE FROM promocoes_descartadas WHERE pdv_id = ? AND produto_externo_id = ?', [$pdv_id, $produto_externo]);
+    } else {
+        exec_sql(
+            'REPLACE INTO promocoes_descartadas (pdv_id, produto_externo_id, validade, ate, usuario_id, criado_em) VALUES (?, ?, ?, ?, ?, ?)',
+            [$pdv_id, $produto_externo, $item['validade'], date('Y-m-d', strtotime('+' . PROMO_PAUSA_DIAS . ' days')), (int) $u['id'], date('Y-m-d H:i:s')]
+        );
+    }
+    return true;
+}
+
+/**
+ * Junta as analises (produto x mercadinho) num registro por produto, na ordem
+ * em que chegam. Cada linha continua com a SUA validade, preco e desconto.
+ * Funcao pura.
+ *
+ * @return array<int, array{nome:string, imagem:?string, codigo:string, linhas:array}>
+ */
+function promocoes_agrupar(array $analises): array
+{
+    $grupos = [];
+    foreach ($analises as $a) {
+        $chave = $a['codigo'] !== '' ? 'e' . $a['codigo'] : 'x' . $a['item']['externo_produto_id'];
+        $grupos[$chave] ??= ['nome' => nome_exibir((string) $a['item']['descricao']), 'imagem' => null, 'codigo' => $a['codigo'], 'linhas' => []];
+        $grupos[$chave]['imagem'] ??= $a['item']['imagem'] ?: null;
+        $grupos[$chave]['linhas'][] = $a;
+    }
+    return array_values($grupos);
+}
+
+/**
+ * Vencido de verdade ou data errada? Bazar (papel aluminio, pilha) nao tem
+ * validade de prateleira: ali a data quase sempre e erro de cadastro. Pura.
+ */
+function promocao_validade_estranha(?string $categoria): bool
+{
+    return stripos((string) $categoria, 'BAZAR') === 0;
+}
+
+/**
+ * O mesmo produto nos mercadinhos ligados: produto externo => pdv_id =>
+ * pdv, preco e estoque. E o que mostra preco diferente e estoque em outro PDV.
+ *
+ * @param array<int> $produtos
+ */
+function promocoes_nos_pdvs(array $produtos): array
+{
+    $produtos = array_values(array_unique(array_filter(array_map('intval', $produtos))));
+    if (!$produtos) {
+        return [];
+    }
+    $saida = [];
+    foreach (q(
+        'SELECT li.externo_produto_id, li.preco_venda, li.estoque, p.id AS pdv_id, p.nome AS pdv
+           FROM loja_itens li JOIN loja_pdvs p ON p.id = li.pdv_id
+          WHERE p.ativo = 1 AND p.unificado_para IS NULL AND ' . conta_sql('p.conta_id') . '
+            AND li.externo_produto_id IN (' . implode(',', $produtos) . ') ORDER BY p.nome'
+    ) as $l) {
+        $saida[(int) $l['externo_produto_id']][(int) $l['pdv_id']] = [
+            'pdv' => pdv_curto((string) $l['pdv']), 'estoque' => (float) $l['estoque'],
+            'preco' => $l['preco_venda'] === null ? null : (float) $l['preco_venda'],
+        ];
+    }
+    return $saida;
+}
+
+/** Quantas unidades sairam nos dias de uma promocao ja enriquecida (PDV null = todos). */
+function promocao_vendeu(array $l): float
+{
+    [$onde, $args] = vendas_filtro_sql(['de' => $l['inicio'], 'ate' => min($l['fim'], date('Y-m-d')), 'pdv_id' => $l['pdv_id']]);
+    $args[] = (int) $l['produto_externo'];
+    return (float) qv('SELECT COALESCE(SUM(vi.quantidade), 0) FROM venda_itens vi JOIN vendas v ON v.id = vi.venda_id
+                        WHERE ' . $onde . ' AND vi.externo_produto_id = ?', $args);
+}
+
+/** Quantos vencidos ja tiveram o estoque zerado hoje, pelo diario do Repor. */
+function promocoes_retirados_hoje(): int
+{
+    return (int) qv(
+        "SELECT COUNT(DISTINCT li.id) FROM planograma_log l
+           JOIN loja_itens li ON li.pdv_id = l.pdv_id AND li.externo_produto_id = l.produto_externo_id
+          WHERE l.campo = 'estoque' AND l.ok = 1 AND l.para + 0 = 0 AND l.criado_em >= ?
+            AND li.validade < ? AND li.estoque <= 0 AND " . conta_pdv_sql('l.pdv_id'),
+        [date('Y-m-d 00:00:00'), date('Y-m-d')]
+    );
 }
 
 /**
@@ -1038,34 +1174,4 @@ function promocoes_contagem_por_pdv(array $sugeridas, array $retirar): array
         }
     }
     return $conta;
-}
-
-/**
- * So as linhas de um mercadinho (0 = todos). $pdv_de diz o loja_pdvs.id de
- * cada linha; null e promocao para todos os PDVs, que vale em qualquer filtro.
- *
- * @param callable(array):?int $pdv_de
- */
-function promocoes_do_pdv(array $linhas, int $pdv_id, callable $pdv_de): array
-{
-    if ($pdv_id <= 0) {
-        return $linhas;
-    }
-    return array_values(array_filter($linhas, static function (array $l) use ($pdv_id, $pdv_de): bool {
-        $id = $pdv_de($l);
-        return $id === null || $id === $pdv_id;
-    }));
-}
-
-/** O rotulo do mercadinho no filtro: "Centro · 5 pedem promoção · 2 vencidos". */
-function promocoes_rotulo_pdv(string $nome, array $conta): string
-{
-    $partes = [];
-    if (($conta['sugeridas'] ?? 0) > 0) {
-        $partes[] = $conta['sugeridas'] . ($conta['sugeridas'] === 1 ? ' pede promoção' : ' pedem promoção');
-    }
-    if (($conta['retirar'] ?? 0) > 0) {
-        $partes[] = $conta['retirar'] . ($conta['retirar'] === 1 ? ' vencido' : ' vencidos');
-    }
-    return $nome . ' · ' . ($partes ? implode(' · ', $partes) : 'nada pendente');
 }

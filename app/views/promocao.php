@@ -19,11 +19,13 @@
  * @var string $codigo
  * @var ?int   $percentual
  * @var array  $ativas
+ * @var array  $outros  o mesmo produto em cada mercadinho: pdv_id => pdv, preco, estoque
  */
 $pdv_id  = (int) $item['pdv_id'];
 $c       = $custo['custo'];
 $sug     = $sugestao;
-$taxa_br = static fn (float $t): string => number_format($t, 2, ',', '.');
+$nome    = nome_exibir((string) $item['descricao']);
+$margem  = static fn (float $p): string => 'margem de ' . moeda($p - (float) $c) . ' (' . round(($p - (float) $c) * 100 / (float) $c) . '% sobre o custo)';
 $piso    = promocao_piso($minimos['prejuizo'] ?? null);
 
 // Ate quando: a validade, que e quando o produto tem de sair de qualquer
@@ -37,14 +39,16 @@ $fim    = $item['validade'] && $item['validade'] >= $hoje && $sug['acao'] !== 's
 // esta alimentado — o aviso continua na tela, mas nao trava.
 $pode_promover = $preco !== null && $preco > 0 && $sug['acao'] !== 'retirar';
 ?>
+<div class="pr pr-ficha pm-ficha">
 <a class="voltar" href="/promocoes">‹ Promoções</a>
 
 <div class="cartao">
-    <h1 class="sem-topo"><?= e($item['descricao']) ?></h1>
-    <p class="mono"><?= e($codigo ?: 'sem código') ?> · <?= e($item['pdv']) ?></p>
+    <div class="pr-card pm-topo"><?= produto_miniatura($nome, $item['imagem'] ?? null) ?>
+        <div class="pr-titulo"><h1 class="sem-topo"><?= e($nome) ?></h1>
+        <span class="pr-compra"><?= e(pdv_curto((string) $item['pdv'])) ?> · <?= e($codigo ?: 'sem código') ?></span></div></div>
 
     <?php if ($validade['texto']): ?>
-        <p><span class="selo selo-validade <?= e($validade['classe']) ?>"><?= e($validade['texto']) ?></span>
+        <p><span class="pr-selo <?= e(['vencido' => 'ct-vencido', 'vencendo' => 'ct-vencendo', 'suspeita' => 'ct-suspeita'][$validade['classe']] ?? 'ct-normal') ?>"><?= e($validade['texto']) ?></span>
             <span class="ajuda"><?= e(data_fmt($item['validade'])) ?></span></p>
     <?php endif; ?>
 
@@ -59,13 +63,13 @@ $pode_promover = $preco !== null && $preco > 0 && $sug['acao'] !== 'retirar';
         </div>
         <div class="numero">
             <strong><?= $venda_dia === null ? '—' : qtd_fmt(round($venda_dia, 1)) ?></strong>
-            <span>vende/dia</span>
+            <span>vende por dia</span>
         </div>
     </div>
 
     <div class="dados">
         <div><dt>Preço hoje</dt><dd><?= $preco === null ? '—' : moeda($preco) ?>
-            <?php if ($preco && $c): ?><span class="ajuda">(<?= fator_fmt($preco, $c) ?>×)</span><?php endif; ?></dd></div>
+            <?php if ($preco && $c): ?><span class="ajuda"><?= $margem($preco) ?></span><?php endif; ?></dd></div>
         <div><dt>Custo</dt><dd>
             <?php if ($c === null): ?>
                 sem nota
@@ -103,16 +107,13 @@ $pode_promover = $preco !== null && $preco > 0 && $sug['acao'] !== 'retirar';
         <?php if ($sug['acao'] === 'promocao'): ?>
             <p class="promo-rotulo">Promoção sugerida</p>
             <div class="promo-linha">
-                <strong class="promo-taxa"><?= $taxa_br($sug['taxa']) ?><span>×</span></strong>
-                <?php if ($sug['preco'] !== null): ?>
-                    <div class="promo-preco">
-                        <strong><?= $percentual !== null ? moeda(promocao_preco_com((float) $preco, $percentual)) : moeda($sug['preco']) ?></strong>
-                        <?php if ($percentual !== null): ?>
-                            <span>de <s><?= moeda($preco) ?></s> · −<?= $percentual ?>%</span>
-                        <?php endif; ?>
-                    </div>
+                <?php if ($percentual !== null): $por = promocao_preco_com((float) $preco, $percentual); ?>
+                    <p class="pm-preco"><span class="pm-desc">−<?= $percentual ?>%</span> <strong><?= moeda($por) ?></strong> <s><?= moeda($preco) ?></s></p>
+                <?php else: ?>
+                    <p class="pm-preco"><strong><?= $sug['preco'] !== null ? moeda($sug['preco']) : 'Escolha o desconto' ?></strong></p>
                 <?php endif; ?>
             </div>
+            <?php if ($percentual !== null && $c): ?><p class="gs-sub"><?= ucfirst($margem($por)) ?></p><?php endif; ?>
         <?php else: ?>
             <p class="promo-rotulo">Não precisa de promoção</p>
         <?php endif; ?>
@@ -158,7 +159,7 @@ $pode_promover = $preco !== null && $preco > 0 && $sug['acao'] !== 'retirar';
                         $escolhida = $sug['taxa'] !== null && abs($o['taxa'] - $sug['taxa']) < 0.001; ?>
                         <button type="button" class="chip<?= $escolhida ? ' ativo' : '' ?><?= $o['abaixo_piso'] ? ' promo-prejuizo' : '' ?>"
                                 data-pct="<?= $p ?>">
-                            <?= $taxa_br($o['taxa']) ?>× · −<?= $p ?>%
+                            −<?= $p ?>% · <?= moeda(promocao_preco_com((float) $preco, $p)) ?>
                         </button>
                     <?php endforeach; ?>
                 </div>
@@ -175,4 +176,16 @@ $pode_promover = $preco !== null && $preco > 0 && $sug['acao'] !== 'retirar';
     <?php endif; ?>
 <?php endif; ?>
 
-<script src="/assets/promocao.js?v=3"></script>
+<?php if (count($outros) > 1): ?>
+<div class="cartao">
+    <h2>Nos outros mercadinhos</h2>
+    <ul class="pm-simples">
+        <?php foreach ($outros as $id => $o): if ($id === $pdv_id) { continue; } ?>
+            <li><a href="<?= e((string) promocao_url($id, (int) $item['externo_produto_id'])) ?>"><span><b><?= e($o['pdv']) ?></b>
+                <small><?= $o['preco'] === null ? 'sem preço' : moeda($o['preco']) ?> · <?= qtd_fmt($o['estoque']) ?> em estoque<?= $o['preco'] !== null && $preco !== null && abs($o['preco'] - $preco) > 0.009 ? ' · preço diferente daqui' : '' ?></small></span><?= icone('seta-dir') ?></a></li>
+        <?php endforeach; ?>
+    </ul>
+</div>
+<?php endif; ?>
+</div>
+<script src="/assets/promocao.js?v=4"></script>

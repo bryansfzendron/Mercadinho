@@ -459,6 +459,20 @@ CREATE TABLE IF NOT EXISTS promocoes (
         REFERENCES loja_pdvs (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Sugestao de promocao que a pessoa descartou: fora da fila ate `ate`, ou ate a
+-- validade do item mudar (lote novo).
+CREATE TABLE IF NOT EXISTS promocoes_descartadas (
+    pdv_id             INT UNSIGNED NOT NULL,
+    produto_externo_id INT UNSIGNED NOT NULL,
+    validade           DATE         NOT NULL,
+    ate                DATE         NOT NULL,
+    usuario_id         INT UNSIGNED NULL,
+    criado_em          DATETIME     NOT NULL,
+    PRIMARY KEY (pdv_id, produto_externo_id),
+    CONSTRAINT fk_promo_desc_pdv FOREIGN KEY (pdv_id)
+        REFERENCES loja_pdvs (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ---------------------------------------------------------------------
 -- Repor em lote: planilha com varios produtos para o planograma.
 --
