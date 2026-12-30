@@ -442,8 +442,9 @@ para baixo** (veja *Um gesto só para atualizar*).
 
 ## Repor a gôndola (escrever no TouchPay)
 
-Tudo acima é leitura. `/planograma` — a aba **Repor**, dentro de Loja — é a **única
-tela do app que escreve na loja de verdade**: o preço digitado ali é o preço que o
+`/planograma` — a aba **Repor**, dentro de Loja — é a fila do que está acabando
+(estoque abaixo do necessário, por PDV) e só lê o espelho. A ficha,
+`/planograma/ficha`, e o lote **escrevem na loja de verdade**: o preço digitado ali é o preço que o
 cliente paga no caixa. Bipa o produto na gôndola e mexe em preço, quantidade
 necessária, crítico e estoque sem abrir o painel deles no celular.
 

@@ -722,6 +722,9 @@ function repor_lotes_recentes(int $usuario_id, int $limite = 5): array
     return q(
         'SELECT p.id, p.arquivo, p.criado_em, p.nota_id,
                 COUNT(l.id) AS total,
+                SUM(l.status = \'pendente\') AS por_conferir,
+                SUM(l.status = \'erro\') AS com_erro,
+                SUM(l.dados LIKE \'%"ignorada":true%\') AS ignoradas,
                 GROUP_CONCAT(DISTINCT d.nome ORDER BY d.nome SEPARATOR \'|\') AS pdvs,
                 SUM(l.status = \'gravada\' AND l.dados REGEXP \'"entrada":[0-9]\') AS entradas,
                 SUM(l.status = ?) AS gravadas,

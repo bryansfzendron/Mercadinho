@@ -647,6 +647,7 @@ html:has(.mn-fixa) { scroll-padding: 5rem 0 calc(11rem + env(safe-area-inset-bot
 .rp .cartao > .botao { width: 100%; margin: .7rem 0 0; }
 .rp a.botao { display: flex; align-items: center; justify-content: center; }
 .rp-falha { color: #b42318; }
+#pg-resultado { scroll-margin-top: calc(4.6rem + env(safe-area-inset-top)); }
 .rp-bipar { padding: .85rem; border-radius: 16px; background: #2b1f16; color: #fff; }
 .rp-bipar-topo { display: flex; justify-content: space-between; gap: .8rem; margin-bottom: .6rem; }
 .rp-bipar h2 { margin: 0; font-size: 1.05rem; }

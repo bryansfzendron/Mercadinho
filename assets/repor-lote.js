@@ -250,21 +250,24 @@
         });
         /* ---- codigos nao reconhecidos: corrigir, achar pelo nome, ignorar ---- */
         async function resolver(li, acao, corpo) {
-            if (ocupado) return;
-            const falha = li.querySelector('.rp-falha');
-            falha.textContent = '';
+            // A lista pode ser refeita no meio: a mensagem vai no item que esta na tela.
+            const dizer = function (t) {
+                const vivo = lista.querySelector('li[data-linha="' + li.dataset.linha + '"] .rp-falha');
+                if (vivo) vivo.textContent = t;
+            };
+            if (ocupado) { dizer('Espere terminar a conferência.'); return; }
+            dizer('');
             ocupado = true;
             desenhar();
             try {
                 const nova = await chamar(acao, li.dataset.linha, corpo);
-                semNaTela = nova.status === 'sem_cadastro' ? semNaTela : '';
                 ocupado = false;
                 atualizar(nova);
-                if (nova.status === 'sem_cadastro') falha.textContent = 'O TouchPay também não tem este código.';
+                if (nova.status === 'sem_cadastro') dizer('O TouchPay também não tem o código ' + nova.codigo + '.');
             } catch (e) {
                 ocupado = false;
                 desenhar();
-                falha.textContent = e.message;
+                dizer(e.message);
             }
         }
         const usar = function (li) {

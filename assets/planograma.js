@@ -687,6 +687,7 @@
                 b.addEventListener('click', () => {
                     const v = Number(b.dataset.custo);
                     if (!(v > 0)) return;
+                    sujo = true;
                     const era = antes || { custo: elCusto.value, preco: elPreco.value };
                     por(v.toFixed(2).replace('.', ','));
                     soltar();

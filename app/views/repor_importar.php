@@ -72,7 +72,9 @@
         <?php foreach ($lotes as $l): $total = (int) $l['total']; $fora = (int) $l['sem_cadastro']; ?>
             <li><a href="/planograma/lote/<?= (int) $l['id'] ?>">
                 <b><?= e($l['arquivo'] ?: 'Lote ' . $l['id']) ?></b>
-                <span><?= $total - $fora ?> de <?= $total ?> reconhecidos · <?= (int) $l['gravadas'] ?> gravados<?= $fora ? ' · <span class="rp-falha">' . $fora . ' sem cadastro</span>' : '' ?></span>
+                <span><?= $total - $fora - (int) $l['por_conferir'] - (int) $l['com_erro'] - (int) $l['ignoradas'] ?> de <?= $total ?> reconhecidos · <?= (int) $l['gravadas'] ?> gravados</span>
+                <?php $sobra = array_filter(['não reconhecidos' => $fora, 'por conferir' => (int) $l['por_conferir'], 'com erro' => (int) $l['com_erro'], 'ignorados' => (int) $l['ignoradas']]); ?>
+                <?php if ($sobra): ?><span class="rp-falha"><?= implode(' · ', array_map(static fn (string $r, int $n): string => $n . ' ' . $r, array_keys($sobra), $sobra)) ?></span><?php endif; ?>
                 <span><?= (int) $l['entradas'] > 0 ? 'Gerou entrada em ' . (int) $l['entradas'] . ((int) $l['entradas'] === 1 ? ' produto' : ' produtos') : 'Não gerou entrada' ?></span>
                 <small><?= e(implode(', ', array_map('pdv_curto', array_filter(explode('|', (string) $l['pdvs'])))) ?: 'sem mercadinho') ?><?= $l['nota_id'] ? ' · nota ' . (int) $l['nota_id'] : ' · planilha' ?> · <?= e(data_fmt($l['criado_em'], true)) ?></small>
             </a></li>
