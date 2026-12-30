@@ -46,15 +46,15 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
     <form method="post" action="/empresa/pedido" id="lj-form">
         <?= csrf_campo() ?>
         <div class="lj-achar">
-            <input type="search" id="lj-busca" placeholder="Buscar produto" aria-label="Buscar produto" autocomplete="off" enterkeyhint="search">
+            <input type="search" id="lj-busca" placeholder="Nome ou código" aria-label="Buscar por nome ou código de barras" autocomplete="off" enterkeyhint="search">
             <button type="button" class="botao" id="lj-bipar" aria-expanded="false" aria-controls="lj-camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a1 1 0 0 1 1-1h3M17 4h3a1 1 0 0 1 1 1v3M21 16v3a1 1 0 0 1-1 1h-3M7 20H4a1 1 0 0 1-1-1v-3M7 8.5v7M10.5 8.5v7M13.5 8.5v7M17 8.5v7"/></svg><span>Bipar</span></button>
         </div>
         <div class="camera-caixa larga oculto" id="lj-camera">
             <video muted playsinline></video>
             <div class="mira mira-larga"><b></b><i></i></div>
         </div>
-        <p class="lj-bipe" id="lj-bipe" role="status" hidden></p>
-        <p class="ajuda" id="lj-nada" role="status" hidden>Nenhum produto com esse nome.</p>
+        <div class="lj-bipe" id="lj-bipe" hidden><span role="status"></span><button type="button" id="lj-desfazer" hidden>Desfazer</button></div>
+        <p class="ajuda" id="lj-nada" role="status" hidden>Nenhum produto encontrado.</p>
         <ul class="lista" id="lj-itens-lista">
             <?php foreach ($itens as $i): ?>
             <li data-eans="<?= e((string) $i['eans']) ?>"><div class="linha-cartao lj-item">
@@ -71,7 +71,10 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
             <?php endforeach; ?>
         </ul>
         <div class="lj-fim">
-            <p class="lj-total"><span id="lj-itens">Toque em + para adicionar</span> <strong id="lj-total">R$ 0,00</strong></p>
+            <ul id="lj-carrinho" aria-label="Carrinho" hidden></ul>
+            <button type="button" class="lj-total" id="lj-ver" aria-expanded="false" aria-controls="lj-carrinho" disabled>
+                <span><span id="lj-itens">Toque em + para adicionar</span> <span id="lj-ver-txt" class="lj-ver-txt" hidden>Ver carrinho</span></span> <strong id="lj-total">R$ 0,00</strong>
+            </button>
             <?php if (lojinha_ip_ok() && !$cliente['email']): ?>
                 <label class="lj-email">E-mail <input name="email" type="email" maxlength="120" inputmode="email" autocomplete="email" placeholder="só na primeira vez"></label>
             <?php endif; ?>
@@ -90,9 +93,13 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
         function limpo(t) { return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ''); }
         function filtrar() {
             var partes = limpo(busca.value).split(/\s+/).filter(Boolean), achou = 0;
+            // So numeros, 3 ou mais: vale tambem qualquer pedaco do codigo de barras.
+            var cod = busca.value.replace(/[\s.-]/g, '');
+            cod = /^\d{3,}$/.test(cod) ? cod : '';
             document.querySelectorAll('#lj-itens-lista > li').forEach(function (li) {
                 var nome = limpo(li.querySelector('.forte').textContent).replace(/ /g, '');   // "redbull" acha "RED BULL"
-                li.hidden = !partes.every(function (p) { return nome.indexOf(p) >= 0; });
+                li.hidden = !partes.every(function (p) { return nome.indexOf(p) >= 0; })
+                    && !(cod && li.dataset.eans.split(',').some(function (c) { return c && ('00' + c).indexOf(cod) >= 0; }));
                 if (!li.hidden) achou++;
             });
             document.getElementById('lj-nada').hidden = achou > 0;
@@ -117,7 +124,44 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
             document.getElementById('lj-total').textContent = s.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
             document.getElementById('lj-itens').textContent = itens ? itens + (itens === 1 ? ' item' : ' itens') : 'Toque em + para adicionar';
             f.querySelectorAll('button[type=submit]').forEach(function (s2) { s2.disabled = !itens; });
+            desfazer.hidden = true;   // mexeu depois do bipe: desfazer tiraria outra coisa
+            ver.disabled = !itens;
+            document.getElementById('lj-ver-txt').hidden = !itens;
+            if (itens) { desenhar(); } else { mostrar(false); }
         });
+
+        // Carrinho: um espelho das linhas da lista; o - e o + daqui tocam nos de la.
+        var ver = document.getElementById('lj-ver'), lista = document.getElementById('lj-carrinho'), desfazer = document.getElementById('lj-desfazer');
+        function mostrar(sim) {
+            lista.hidden = !sim;
+            ver.setAttribute('aria-expanded', String(sim));
+            document.getElementById('lj-ver-txt').textContent = sim ? 'Fechar carrinho' : 'Ver carrinho';
+        }
+        function desenhar() {
+            var foco = lista.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null;
+            lista.textContent = '';
+            document.querySelectorAll('#lj-itens-lista > li').forEach(function (li) {
+                var n = parseInt(li.querySelector('input').value, 10) || 0;
+                if (!n) return;
+                var linha = document.createElement('li'), nome = document.createElement('span'), qtd = document.createElement('span');
+                nome.className = 'lj-nome'; nome.textContent = li.querySelector('.forte').textContent;
+                qtd.className = 'lj-qtd';
+                [['−', '.lj-menos', 'Tirar um '], [n], ['+', '.lj-mais', 'Mais um ']].forEach(function (d) {
+                    var e = document.createElement(d[1] ? 'button' : 'span');
+                    e.textContent = d[0];
+                    if (d[1]) {
+                        e.type = 'button';
+                        e.setAttribute('aria-label', d[2] + nome.textContent);
+                        e.addEventListener('click', function () { li.querySelector(d[1]).click(); });
+                    } else { e.className = 'lj-n'; }
+                    qtd.appendChild(e);
+                });
+                linha.append(nome, qtd);
+                lista.appendChild(linha);
+            });
+            if (foco) lista.querySelectorAll('button').forEach(function (b) { if (b.getAttribute('aria-label') === foco) b.focus(); });
+        }
+        ver.addEventListener('click', function () { mostrar(lista.hidden); });
 
         // Bipar: a camera fica aberta e cada codigo lido vale um toque no + daquele produto.
         var btn = document.getElementById('lj-bipar'), caixa = document.getElementById('lj-camera'), msg = document.getElementById('lj-bipe');
@@ -127,7 +171,7 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
         document.querySelectorAll('#lj-itens-lista > li').forEach(function (li) {
             li.dataset.eans.split(',').forEach(function (c) { if (chave(c)) porEan[chave(c)] = li; });
         });
-        function dizer(texto, erro) { msg.textContent = texto; msg.hidden = !texto; msg.classList.toggle('lj-bipe-erro', !!erro); }
+        function dizer(texto, erro) { msg.firstElementChild.textContent = texto; desfazer.hidden = true; msg.hidden = !texto; msg.classList.toggle('lj-bipe-erro', !!erro); }
         function aoBipar(codigo) {
             // Produto parado na mira e lido sem parar: so conta de novo depois de sair dela.
             var agora = Date.now(), repetido = codigo === ultimo && agora - quando < 4000;
@@ -140,6 +184,11 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
             caixa.classList.add('leu');
             setTimeout(function () { caixa.classList.remove('leu'); }, 500);
             dizer('✓ ' + li.querySelector('.forte').textContent + ' · ' + li.querySelector('.lj-n').textContent + ' no carrinho');
+            desfazer.hidden = false;
+            desfazer.onclick = function () {
+                li.querySelector('.lj-menos').click();
+                dizer('Tirei ' + li.querySelector('.forte').textContent + '.');
+            };
         }
         function fechar() {
             vez++;
