@@ -404,7 +404,10 @@ function rota_lojinha(string $rota, string $m): void
         ver('lojinha', [
             'tela'    => 'catalogo',
             'cliente' => $c,
-            'itens'   => q('SELECT id, descricao, imagem, preco FROM lojinha_itens WHERE ativo = 1 ORDER BY descricao'),
+            // O codigo de barras vem do catalogo do TouchPay, pelo mesmo produto ou pelo mesmo nome.
+            'itens'   => q('SELECT l.id, l.descricao, l.imagem, l.preco, (SELECT GROUP_CONCAT(DISTINCT t.ean) FROM loja_itens t
+                            WHERE t.descricao = l.descricao OR t.produto_id = l.produto_id) eans
+                            FROM lojinha_itens l WHERE l.ativo = 1 ORDER BY l.descricao'),
             'devendo' => (float) qv("SELECT COALESCE(SUM(total),0) FROM lojinha_pedidos WHERE cliente_id = ? AND status = 'aberto'", [$cid]),
         ], 'Lojinha');
     }

@@ -1720,7 +1720,12 @@ form.enviando { opacity: .6; pointer-events: none; transition: opacity .15s ease
 .lj-total { display: flex; justify-content: space-between; margin: .2rem 0; font-size: 1.05rem; }
 .lj-voltar { display: flex; align-items: center; justify-content: center; gap: .5rem; margin: 0 0 1rem; }
 .lj-voltar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-#lj-busca { margin-bottom: .75rem; }
+.lj-achar { display: flex; gap: .5rem; margin-bottom: .75rem; }
+.lj-achar input { flex: 1; min-width: 0; margin: 0; }
+.lj-achar .botao { flex: none; width: auto; margin: 0; padding: .5rem 1rem; display: flex; align-items: center; gap: .45rem; }
+.lj-achar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.lj-bipe { margin: .5rem 0 .75rem; text-align: center; font-weight: 600; }
+.lj-bipe-erro { color: var(--ambar); }
 .lj-email { display: flex; align-items: center; gap: .6rem; margin: 0; }
 .lj-email input { flex: 1; min-width: 0; margin: 0; }
 /* A conta em aberto: ambar, a cor de atencao do app, para nao parecer mais um cartao. */
