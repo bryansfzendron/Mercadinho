@@ -1712,10 +1712,16 @@ form.enviando { opacity: .6; pointer-events: none; transition: opacity .15s ease
 .lj-qtd button:active { transform: scale(.92); }
 .lj-n { min-width: 1.4rem; text-align: center; font-weight: 600; }
 .lj-qtd.lj-zero .lj-menos, .lj-qtd.lj-zero .lj-n { display: none; }
-.lj-fim .botao:disabled { opacity: .45; }
 .lj-item .lj-inline .botao { width: auto; padding: .5rem .9rem; font-size: .95rem; }
-.lj-fim { position: sticky; bottom: calc(.5rem + env(safe-area-inset-bottom)); display: grid; gap: .5rem;
-          padding: .7rem; border-radius: var(--raio); background: var(--elevado); border: 1px solid var(--vidro-borda); box-shadow: var(--sombra-cartao); }
+#lj-ver { position: sticky; bottom: calc(.75rem + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: .6rem; margin-top: .75rem; }
+#lj-ver strong { margin-left: auto; }
+#lj-itens { font-weight: 400; }
+#lj-ver[hidden], .lj-bipe[hidden] { display: none; }
+.lj-pagar { display: grid; gap: .6rem; }
+.lj-pagar .botao { margin: 0; }
+/* No carrinho, so o carrinho: some a saudacao, a conta e os avisos. */
+.lj-no-carrinho > :not(#lj-form) { display: none; }
+#lj-titulo:focus { outline: none; }
 .lj-total { display: flex; justify-content: space-between; margin: .2rem 0; font-size: 1.05rem; }
 .lj-voltar { display: flex; align-items: center; justify-content: center; gap: .5rem; margin: 0 0 1rem; }
 .lj-voltar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -1724,13 +1730,7 @@ form.enviando { opacity: .6; pointer-events: none; transition: opacity .15s ease
 .lj-achar .botao { flex: none; width: auto; margin: 0; padding: .5rem 1rem; display: flex; align-items: center; gap: .45rem; }
 .lj-achar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .lj-bipe { margin: .5rem 0 .75rem; display: flex; align-items: center; justify-content: center; gap: .5rem; font-weight: 600; }
-.lj-bipe[hidden], .lj-fim [hidden] { display: none; }
 .lj-bipe button { flex: none; min-height: 40px; padding: 0 .8rem; border: 0; border-radius: 10px; background: var(--tinta-marca); color: var(--marca); font: inherit; cursor: pointer; }
-#lj-ver { align-items: center; gap: .6rem; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 1.05rem; text-align: left; cursor: pointer; }
-#lj-ver:disabled { cursor: default; opacity: 1; }
-.lj-ver-txt { margin-left: .4rem; color: var(--marca); font-weight: 600; }
-#lj-carrinho { list-style: none; margin: 0; padding: 0; max-height: 35vh; overflow-y: auto; overscroll-behavior: contain; }
-#lj-carrinho li { display: flex; align-items: center; gap: .6rem; padding: .4rem 0; border-bottom: 1px solid var(--borda); }
 .lj-bipe-erro { color: var(--ambar); }
 .lj-email { display: flex; align-items: center; gap: .6rem; margin: 0; }
 .lj-email input { flex: 1; min-width: 0; margin: 0; border: 1px solid var(--borda); }

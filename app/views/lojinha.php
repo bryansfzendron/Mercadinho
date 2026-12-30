@@ -45,6 +45,7 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
     <?php else: ?>
     <form method="post" action="/empresa/pedido" id="lj-form">
         <?= csrf_campo() ?>
+        <div id="lj-catalogo">
         <div class="lj-achar">
             <input type="search" id="lj-busca" placeholder="Nome ou código" aria-label="Buscar por nome ou código de barras" autocomplete="off" enterkeyhint="search">
             <button type="button" class="botao" id="lj-bipar" aria-expanded="false" aria-controls="lj-camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a1 1 0 0 1 1-1h3M17 4h3a1 1 0 0 1 1 1v3M21 16v3a1 1 0 0 1-1 1h-3M7 20H4a1 1 0 0 1-1-1v-3M7 8.5v7M10.5 8.5v7M13.5 8.5v7M17 8.5v7"/></svg><span>Bipar</span></button>
@@ -70,19 +71,25 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
             </div></li>
             <?php endforeach; ?>
         </ul>
-        <div class="lj-fim">
-            <ul id="lj-carrinho" aria-label="Carrinho" hidden></ul>
-            <button type="button" class="lj-total" id="lj-ver" aria-expanded="false" aria-controls="lj-carrinho" disabled>
-                <span><span id="lj-itens">Toque em + para adicionar</span> <span id="lj-ver-txt" class="lj-ver-txt" hidden>Ver carrinho</span></span> <strong id="lj-total">R$ 0,00</strong>
-            </button>
+        <button type="button" class="botao" id="lj-ver" hidden>
+            <span>Ver carrinho</span> <span id="lj-itens"></span> <strong id="lj-ver-total"></strong>
+        </button>
+        </div>
+        <div id="lj-tela" hidden>
+            <button type="button" class="botao botao-alt lj-voltar" id="lj-sair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>Voltar às compras</button>
+            <h1 id="lj-titulo" tabindex="-1">Carrinho</h1>
+            <ul class="lista" id="lj-carrinho"></ul>
+            <div class="cartao lj-total"><strong>Total</strong> <strong id="lj-total"></strong></div>
+            <div class="lj-pagar">
             <?php if (lojinha_ip_ok() && !$cliente['email']): ?>
                 <label class="lj-email">E-mail <input name="email" type="email" maxlength="120" inputmode="email" autocomplete="email" placeholder="só na primeira vez"></label>
             <?php endif; ?>
             <?php if (lojinha_pix_ok() || lojinha_ip_ok()): ?>
-                <button class="botao" type="submit" name="acao" value="pix" disabled>Pagar com Pix</button>
+                <button class="botao" type="submit" name="acao" value="pix">Pagar com Pix</button>
             <?php endif; ?>
-            <button class="botao botao-alt" type="submit" name="acao" value="presencial" disabled>Pagar com cartão ou voucher</button>
-            <button class="botao botao-alt" type="submit" name="acao" value="conta" disabled>Anotar na minha conta</button>
+            <button class="botao botao-alt" type="submit" name="acao" value="presencial">Pagar com cartão ou voucher</button>
+            <button class="botao botao-alt" type="submit" name="acao" value="conta">Anotar na minha conta</button>
+            </div>
         </div>
     </form>
     <script src="/assets/scanner.js?v=3"></script>
@@ -114,54 +121,83 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
             var q = b.closest('.lj-qtd'), inp = q.querySelector('input');
             var n = Math.max(0, Math.min(<?= LOJINHA_QTD_MAX ?>, (parseInt(inp.value, 10) || 0) + (b.classList.contains('lj-mais') ? 1 : -1)));
             inp.value = n;
-            q.querySelector('.lj-n').textContent = n;
-            q.classList.toggle('lj-zero', n === 0);
-            var s = 0, itens = 0;
-            f.querySelectorAll('input[data-preco]').forEach(function (i) {
-                var k = parseInt(i.value, 10) || 0;
-                itens += k; s += k * parseFloat(i.dataset.preco);
-            });
-            document.getElementById('lj-total').textContent = s.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-            document.getElementById('lj-itens').textContent = itens ? itens + (itens === 1 ? ' item' : ' itens') : 'Toque em + para adicionar';
-            f.querySelectorAll('button[type=submit]').forEach(function (s2) { s2.disabled = !itens; });
+            atualizar();
+            if (!total && naTela()) sair();
             desfazer.hidden = true;   // mexeu depois do bipe: desfazer tiraria outra coisa
-            ver.disabled = !itens;
-            document.getElementById('lj-ver-txt').hidden = !itens;
-            if (itens) { desenhar(); } else { mostrar(false); }
         });
 
-        // Carrinho: um espelho das linhas da lista; o - e o + daqui tocam nos de la.
         var ver = document.getElementById('lj-ver'), lista = document.getElementById('lj-carrinho'), desfazer = document.getElementById('lj-desfazer');
-        function mostrar(sim) {
-            lista.hidden = !sim;
-            ver.setAttribute('aria-expanded', String(sim));
-            document.getElementById('lj-ver-txt').textContent = sim ? 'Fechar carrinho' : 'Ver carrinho';
-        }
-        function desenhar() {
-            var foco = lista.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null;
+        var rolagem = 0, total = 0;
+        function reais(v) { return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
+        function atualizar() {
+            var foco = lista.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null, soma = 0;
+            var g = {};
+            total = 0;
             lista.textContent = '';
             document.querySelectorAll('#lj-itens-lista > li').forEach(function (li) {
-                var n = parseInt(li.querySelector('input').value, 10) || 0;
+                var inp = li.querySelector('input'), n = parseInt(inp.value, 10) || 0;
+                li.querySelector('.lj-n').textContent = n;
+                li.querySelector('.lj-qtd').classList.toggle('lj-zero', n === 0);
                 if (!n) return;
-                var linha = document.createElement('li'), nome = document.createElement('span'), qtd = document.createElement('span');
-                nome.className = 'lj-nome'; nome.textContent = li.querySelector('.forte').textContent;
-                qtd.className = 'lj-qtd';
-                [['−', '.lj-menos', 'Tirar um '], [n], ['+', '.lj-mais', 'Mais um ']].forEach(function (d) {
-                    var e = document.createElement(d[1] ? 'button' : 'span');
-                    e.textContent = d[0];
-                    if (d[1]) {
-                        e.type = 'button';
-                        e.setAttribute('aria-label', d[2] + nome.textContent);
-                        e.addEventListener('click', function () { li.querySelector(d[1]).click(); });
-                    } else { e.className = 'lj-n'; }
-                    qtd.appendChild(e);
-                });
-                linha.append(nome, qtd);
-                lista.appendChild(linha);
+                g[inp.name] = n; total += n; soma += n * parseFloat(inp.dataset.preco);
+                lista.appendChild(linha(li, n, n * parseFloat(inp.dataset.preco)));
             });
+            try { sessionStorage.setItem('lj-carrinho', JSON.stringify(g)); } catch (e) { /* modo privado */ }
+            ver.hidden = !total;
+            document.getElementById('lj-itens').textContent = total + (total === 1 ? ' item' : ' itens');
+            document.getElementById('lj-total').textContent = document.getElementById('lj-ver-total').textContent = reais(soma);
             if (foco) lista.querySelectorAll('button').forEach(function (b) { if (b.getAttribute('aria-label') === foco) b.focus(); });
         }
-        ver.addEventListener('click', function () { mostrar(lista.hidden); });
+        /** A linha do carrinho espelha a do catalogo: o - e o + daqui tocam nos de la. */
+        function linha(li, n, subtotal) {
+            var fora = document.createElement('li'), l = document.createElement('div'), qtd = document.createElement('span');
+            var foto = li.querySelector('img'), nome = li.querySelector('.lj-nome').cloneNode(true), texto = li.querySelector('.forte').textContent;
+            l.className = 'linha-cartao lj-item'; qtd.className = 'lj-qtd';
+            nome.querySelector('.ajuda').textContent = reais(subtotal);
+            [['−', '.lj-menos', 'Tirar um '], [n], ['+', '.lj-mais', 'Mais um ']].forEach(function (d) {
+                var e = document.createElement(d[1] ? 'button' : 'span');
+                e.textContent = d[0];
+                if (d[1]) {
+                    e.type = 'button';
+                    e.setAttribute('aria-label', d[2] + texto);
+                    e.addEventListener('click', function () { li.querySelector(d[1]).click(); });
+                } else { e.className = 'lj-n'; }
+                qtd.appendChild(e);
+            });
+            if (foto) l.appendChild(foto.cloneNode());
+            l.append(nome, qtd);
+            fora.appendChild(l);
+            return fora;
+        }
+
+        // O carrinho e uma tela no historico: o voltar do celular cai no catalogo, nao fora da lojinha.
+        function naTela() { return !!(history.state && history.state.carrinho); }
+        function sair() { history.back(); }
+        function mostrar() {
+            var sim = naTela() && total > 0, tela = document.getElementById('lj-tela');
+            if (naTela() && !sim) history.replaceState(null, '', '/empresa');   // recarregou: o carrinho zerou
+            if (sim !== tela.hidden) return;
+            if (sim) { rolagem = window.scrollY; fechar(); dizer(''); }
+            tela.hidden = !sim;
+            document.getElementById('lj-catalogo').hidden = sim;
+            f.parentNode.classList.toggle('lj-no-carrinho', sim);
+            window.scrollTo(0, sim ? 0 : rolagem);
+            if (sim) document.getElementById('lj-titulo').focus({ preventScroll: true });
+        }
+        ver.addEventListener('click', function () { history.pushState({ carrinho: 1 }, '', '#carrinho'); mostrar(); });
+        document.getElementById('lj-sair').addEventListener('click', sair);
+        window.addEventListener('popstate', mostrar);
+        // Voltou da pagina de pagamento ou recarregou: o carrinho continua. Entrada nova (ou pedido
+        // feito, que cai aqui de novo) comeca vazia, e o voltar nao ressuscita o que ja foi anotado.
+        window.addEventListener('pageshow', function (ev) {
+            var nav = performance.getEntriesByType('navigation')[0], g = {};
+            if (ev.persisted || (nav && nav.type !== 'navigate')) {
+                try { g = JSON.parse(sessionStorage.getItem('lj-carrinho')) || {}; } catch (e) { /* modo privado */ }
+            }
+            f.querySelectorAll('input[data-preco]').forEach(function (i) { i.value = g[i.name] || 0; });
+            atualizar();
+            mostrar();
+        });
 
         // Bipar: a camera fica aberta e cada codigo lido vale um toque no + daquele produto.
         var btn = document.getElementById('lj-bipar'), caixa = document.getElementById('lj-camera'), msg = document.getElementById('lj-bipe');
