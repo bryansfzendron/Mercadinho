@@ -45,6 +45,8 @@
 .vitrine .lj-conta { padding: .5rem .8rem; margin-bottom: .5rem; border-width: 1px; }
 .vitrine .lj-conta-icone { width: 34px; height: 34px; border-radius: 10px; }
 .vitrine .lj-conta-icone svg { width: 20px; height: 20px; }
+.lj-conta-nome small { display: block; color: var(--suave); font-size: .82rem; font-weight: 400; }
+.lj-conta-nome b { white-space: nowrap; }
 .vitrine .lj-conta-valor { font-size: 1.1rem; font-weight: 800; }
 
 /* ---------- busca, bipar e categorias ---------- */
@@ -134,12 +136,12 @@
 .vitrine .vt-pagar .botao { margin: 0; padding: .5rem; }
 .vitrine .vt-pix { min-height: 58px; background: #00a396; }
 .vitrine .vt-cartao { background: #fff; border: 1px solid #e6d3bf; color: var(--texto); font-size: 17px; font-weight: 700; }
-.vt-anotar { min-height: 46px; border: 0; background: none; color: var(--suave); font-size: .98rem; font-weight: 600; cursor: pointer; }
+.vitrine .vt-pagar .vt-anotar { margin-top: .5rem; background: #fbdcc6; color: var(--texto); font-size: 17px; font-weight: 700; }
 .vt-confianca { margin: .3rem 0 0; color: var(--suave); font-size: .82rem; text-align: center; }
 
 @media (hover: hover) {
     .vt-card:not(.vt-esgotado):hover { border-color: #f0b48c; }
     .vitrine .lj-qtd .lj-mais:not(:disabled):hover, .vitrine .lj-qtd .vt-bmais:not(:disabled):hover { background: #d95a10; }
-    .vt-anotar:hover, .vt-link:hover { text-decoration: underline; }
+    .vt-link:hover { text-decoration: underline; }
 }
 @media (prefers-reduced-motion: reduce) { .vitrine *, .vitrine *::before { animation: none !important; transition: none !important; } }

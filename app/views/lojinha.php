@@ -40,11 +40,11 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
         <?php endif; ?>
     </header>
     <div class="vt-ola"><h1>Olá, <?= e($primeiro_nome) ?></h1><p>O que você precisa hoje?</p></div>
-    <?php if ($devendo > 0): ?>
+    <?php if ($devendo > 0 || $a_passar > 0): ?>
         <a class="cartao lj-conta" href="/empresa/conta">
             <span class="lj-conta-icone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l2 1.5L9.5 3 12 4.5 14.5 3 17 4.5 19 3v18l-2-1.5-2.5 1.5-2.5-1.5L9.5 21 7 19.5 5 21z"/><path d="M9 9.5h6M9 13.5h6"/></svg></span>
-            <span class="lj-conta-nome">Sua conta</span>
-            <strong class="lj-conta-valor"><?= moeda($devendo) ?></strong>
+            <span class="lj-conta-nome">Sua conta<?php if ($a_passar > 0): ?><small>Falta passar no cartão ou voucher: <b><?= moeda($a_passar) ?></b></small><?php endif; ?></span>
+            <?php if ($devendo > 0): ?><strong class="lj-conta-valor"><?= moeda($devendo) ?></strong><?php endif; ?>
             <svg class="lj-conta-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
         </a>
     <?php endif; ?>
@@ -128,7 +128,7 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
                     <button class="botao vt-pix" type="submit" name="acao" value="pix">Pagar com Pix · <span id="vt-pix-total"></span></button>
                 <?php endif; ?>
                 <button class="botao vt-cartao" type="submit" name="acao" value="presencial">Pagar com cartão ou voucher</button>
-                <button class="vt-anotar" type="submit" name="acao" value="conta">Anotar na minha conta</button>
+                <button class="botao vt-anotar" type="submit" name="acao" value="conta">Anotar na minha conta</button>
                 </div>
                 <p class="vt-confianca">Pagamento seguro · confirmação na hora</p>
             </div>

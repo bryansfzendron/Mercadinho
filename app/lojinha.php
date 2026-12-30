@@ -450,6 +450,7 @@ function rota_lojinha(string $rota, string $m): void
                              WHERE pi.item_id = l.id AND p.status <> "cancelado") vendidos
                             FROM lojinha_itens l WHERE l.ativo = 1 ORDER BY l.descricao'),
             'devendo' => (float) qv("SELECT COALESCE(SUM(total),0) FROM lojinha_pedidos WHERE cliente_id = ? AND status = 'aberto'", [$cid]),
+            'a_passar' => (float) qv("SELECT COALESCE(SUM(total),0) FROM lojinha_pedidos WHERE cliente_id = ? AND status = 'a_confirmar' AND forma = 'presencial'", [$cid]),
         ], 'Lojinha');
     }
 

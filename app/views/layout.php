@@ -24,7 +24,7 @@ $flashes = flash_pegar();
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="<?= $vitrine ? 'default' : 'black-translucent' ?>">
 <link rel="stylesheet" href="/assets/app.css?v=85">
-<?php if ($vitrine): ?><link rel="stylesheet" href="/assets/vitrine.css?v=1">
+<?php if ($vitrine): ?><link rel="stylesheet" href="/assets/vitrine.css?v=2">
 <?php endif; ?>
 </head>
 <body<?= $vitrine ? ' class="vitrine"' : '' ?>>
