@@ -1430,11 +1430,11 @@ function vendas_relatorio(array $f): array
     // O TouchPay renomeou as categorias: as grafias da mesma viram uma linha so.
     if ($chave === 'categoria') {
         $nomes = [];
-        foreach (vendas_categorias() as $nome => $grafias) {
-            $nomes += array_fill_keys($grafias, $nome);
+        foreach (array_keys(vendas_categorias()) as $nome) {
+            $nomes[vendas_categoria_chave($nome)] = $nome;   // pela chave: o banco junta "E" e "e", o PHP nao
         }
         foreach ($linhas as &$l) {
-            $l['grupo'] = $nomes[$l['grupo']] ?? $l['grupo'];
+            $l['grupo'] = $nomes[vendas_categoria_chave((string) $l['grupo'])] ?? $l['grupo'];
         }
         unset($l);
     }
