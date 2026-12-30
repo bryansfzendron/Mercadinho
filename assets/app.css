@@ -322,6 +322,13 @@ input, select, textarea {
     border: 1px solid var(--vidro-borda);
     border-radius: 12px; font-family: inherit;
 }
+/* No iPhone o campo de data nativo tem largura propria e vaza do cartao: sem a
+   aparencia nativa ele obedece ao width. A altura minima e porque, vazio, ele
+   encolhe. */
+input[type="date"], input[type="datetime-local"] {
+    -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; min-height: 44px;
+}
+input::-webkit-date-and-time-value { margin: 0; text-align: left; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--marca); outline-offset: 1px; }
 
 /* Botoes no feitio do iOS: canto bem arredondado, texto de 17px em semibold,

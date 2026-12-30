@@ -554,6 +554,8 @@ html:has(.mn-fixa) { scroll-padding: 5rem 0 calc(11rem + env(safe-area-inset-bot
 .cm-topo { display: flex; align-items: center; justify-content: space-between; margin-bottom: .6rem; }
 .cm-folha .cm .botao { margin: 0; }
 .cm-folha .cm-digitar .botao { width: auto; }
+/* Ligar e Lanterna dividem a linha: os 100% do .cf-dialogo empurravam a lanterna para fora. */
+.cm-folha .camera-acoes .botao { width: auto; min-width: 0; margin: 0; }
 .cm-folha .cm-digitar { padding: 0; border: 0; }
 
 /* recado do Escanear */

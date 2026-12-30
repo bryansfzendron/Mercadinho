@@ -27,10 +27,10 @@ $bipe_notas = $rota === '/bipar' && ($_GET['de'] ?? '') === 'notas'; // acende d
 <meta name="apple-mobile-web-app-title" content="Alpha Market">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="<?= $vitrine || $gestao ? 'default' : 'black-translucent' ?>">
-<link rel="stylesheet" href="/assets/app.css?v=85">
+<link rel="stylesheet" href="/assets/app.css?v=86">
 <?php if ($vitrine || $gestao): ?><link rel="stylesheet" href="/assets/vitrine.css?v=2">
 <?php endif; ?>
-<?php if ($gestao): ?><link rel="stylesheet" href="/assets/gestao.css?v=9">
+<?php if ($gestao): ?><link rel="stylesheet" href="/assets/gestao.css?v=10">
 <?php endif; ?>
 </head>
 <body<?= $gestao ? ' class="vitrine gestao"' : ($vitrine ? ' class="vitrine"' : '') ?>>
