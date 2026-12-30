@@ -132,9 +132,11 @@
         const salvar = painel.querySelector('[type="submit"]');
         const lojas = Array.prototype.slice.call(painel.querySelectorAll('[data-loja]'));
         let gravando = false;
+        // Abrir nao e pedir mudanca: so vale depois de digitar um fator ou preco.
+        let mexeu = false;
 
         const novo = () => { const p = numero(cPreco.value); return p > 0 ? centavos(p) : null; };
-        const mudam = () => lojas.filter((l) => l.querySelector('input').checked && novo() !== null && novo() !== Number(l.dataset.atual));
+        const mudam = () => lojas.filter((l) => mexeu && l.querySelector('input').checked && novo() !== null && novo() !== Number(l.dataset.atual));
 
         function desenhar(peloPreco) {
             const p = novo();
@@ -149,8 +151,8 @@
             }
             lojas.forEach((l) => {
                 const de = Number(l.dataset.atual);
-                const vai = l.querySelector('input').checked && p !== null && p !== de;
-                l.querySelector('[data-troca]').textContent = moeda(de) + (vai ? ' → ' + moeda(p) : ' (não muda)');
+                const vai = mexeu && l.querySelector('input').checked && p !== null && p !== de;
+                l.querySelector('[data-troca]').textContent = moeda(de) + (vai ? ' → ' + moeda(p) : (mexeu ? ' (não muda)' : ''));
             });
             if (salvar) {
                 const n = mudam().length;
@@ -159,6 +161,7 @@
             }
         }
         function iniciar() {
+            mexeu = false;
             const base = lojas.length ? Math.min.apply(null, lojas.map((l) => Number(l.dataset.atual))) : centavos(custo * 2);
             cPreco.value = base.toFixed(2).replace('.', ',');
             cFator.value = (base / custo).toFixed(2).replace('.', ',');
@@ -170,11 +173,13 @@
         abrir.addEventListener('click', () => { if (aviso) aviso.textContent = ''; iniciar(); mostrar(true); cFator.focus(); cFator.select(); });
         painel.querySelector('[data-cancelar]').addEventListener('click', () => { mostrar(false); abrir.focus(); });
         cFator.addEventListener('input', () => {
+            mexeu = true;
             const f = numero(cFator.value);
             cPreco.value = f > 0 ? centavos(custo * f).toFixed(2).replace('.', ',') : '';
             desenhar(false);
         });
         cPreco.addEventListener('input', () => {
+            mexeu = true;
             const p = novo();
             cFator.value = p ? (p / custo).toFixed(2).replace('.', ',') : '';
             desenhar(true);

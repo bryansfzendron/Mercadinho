@@ -478,9 +478,11 @@ function rota_produtos(array $u): void
 
     [$onde, $args] = vendas_filtro_sql(['de' => date('Y-m-d', strtotime('-' . PRODUTO_DIAS_SEM_GIRO . ' days'))]);
     $vendeu = [];
-    foreach (q('SELECT DISTINCT vi.produto_id, v.pdv_id
+    // Venda que chegou sem o vinculo ainda traz o codigo de barras, como na ficha.
+    foreach (q('SELECT DISTINCT COALESCE(vi.produto_id, pe.id) AS produto_id, v.pdv_id
                   FROM venda_itens vi JOIN vendas v ON v.id = vi.venda_id
-                 WHERE vi.produto_id IS NOT NULL AND ' . $onde, $args) as $l) {
+             LEFT JOIN produtos pe ON pe.ean = vi.ean AND vi.produto_id IS NULL
+                 WHERE ' . $onde, $args) as $l) {
         $vendeu[(int) $l['produto_id']][] = (int) $l['pdv_id'];
     }
 

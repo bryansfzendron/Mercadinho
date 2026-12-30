@@ -123,7 +123,7 @@ foreach ($historico as $h) {
 <section>
     <h2>Nas lojas</h2>
     <ul class="pr-pdvs">
-        <?php foreach ($loja as $l): $e = (float) $l['estoque']; $m = (float) ($l['minimo'] ?? 0); $baixo = $e > 0 && $e <= $m; ?>
+        <?php foreach ($loja as $l): $e = (float) $l['estoque']; $m = (float) ($l['minimo'] ?? 0); $baixo = produto_estoque_baixo($l, $estoque); ?>
             <li class="cartao" data-cartao-pdv="<?= (int) $l['pdv_id'] ?>-<?= (int) $l['externo_produto_id'] ?>">
                 <div class="pr-pdv-topo"><b><?= e(nome_exibir((string) $l['pdv'])) ?></b>
                     <strong data-preco-pdv><?= $l['preco_venda'] === null ? '—' : moeda($l['preco_venda']) ?></strong></div>

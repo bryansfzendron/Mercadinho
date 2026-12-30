@@ -162,6 +162,11 @@ checar('menor preco, estoque somado e valor a custo', [$r['preco'], $r['estoque'
 checar('1,79x e margem baixa', $r['margem'], true);
 checar('preco diverge entre PDVs', $r['divergente'], true);
 checar('so B esta baixo: zero nao conta', array_column($r['criticos'], 'pdv'), ['B']);
+$sem = static fn (float ...$e): array => array_column(produto_resumir($pr, array_map(static fn (float $x, int $i): array =>
+    ['pdv_id' => $i, 'pdv' => 'P' . $i, 'preco_venda' => '10', 'estoque' => $x, 'minimo' => 0], $e, array_keys($e)), [])['criticos'], 'pdv');
+checar('sem minimo: ultima unidade do PDV', $sem(1.0, 2.0, 5.0), ['P0']);
+checar('sem minimo: duas ultimas do total', $sem(2.0, 0.0, 0.0), ['P0']);
+checar('sem minimo: tres num PDV nao e baixo', $sem(3.0, 0.0), []);
 checar('sem venda, comprado ha mais de 30 dias: parado', $r['parado'], true);
 checar('vendeu em algum PDV: nao esta parado', produto_resumir($pr, $lj, [5], 0, '2026-12-30')['parado'], false);
 checar('compra recente nao esta parada', produto_resumir(['ultima_compra' => '2026-12-20'] + $pr, $lj, [], 0, '2026-12-30')['parado'], false);

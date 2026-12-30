@@ -509,14 +509,25 @@ const PRODUTO_DIAS_SEM_GIRO = 30;
 const PRODUTOS_POR_PAGINA = 50;
 
 /**
+ * Este PDV esta com estoque baixo? Funcao pura.
+ *
+ * Vale o minimo cadastrado no TouchPay; sem ele, a ultima unidade do PDV ou as
+ * duas ultimas do total. Zero fica de fora: la ele nao quer dizer que acabou
+ * (item com zero continua vendendo).
+ */
+function produto_estoque_baixo(array $l, float $total): bool
+{
+    $minimo = (float) ($l['minimo'] ?? 0);
+    return (float) $l['estoque'] > 0
+        && (float) $l['estoque'] <= ($minimo > 0 ? $minimo : ($total <= 2 ? 2 : 1));
+}
+
+/**
  * Junta num produto comprado o que a tela mostra dele. Funcao pura.
  *
  * Com um PDV escolhido, preco, estoque e alertas sao os daquele PDV; so a
  * divergencia de preco continua olhando todos, porque um PDV sozinho nao
  * diverge de nada.
- *
- * Estoque baixo segue o minimo cadastrado no TouchPay e exige ter alguma
- * unidade: zero la nao quer dizer que acabou (item com zero continua vendendo).
  *
  * @param array      $p       id, ultima_compra e custo (ultimo valor pago, ou null)
  * @param array      $lojas   uma linha por PDV: pdv_id, pdv, preco_venda, estoque, minimo
@@ -537,8 +548,7 @@ function produto_resumir(array $p, array $lojas, array $vendeu, int $pdv_id = 0,
     $saiu    = $pdv_id > 0 ? in_array($pdv_id, $vendeu, true) : (bool) $vendeu;
     $limite  = date('Y-m-d', strtotime(($hoje ?? date('Y-m-d')) . ' -' . PRODUTO_DIAS_SEM_GIRO . ' days'));
 
-    $criticos = array_values(array_filter($vistas, static fn (array $l): bool =>
-        (float) $l['estoque'] > 0 && (float) $l['estoque'] <= (float) ($l['minimo'] ?? 0)));
+    $criticos = array_values(array_filter($vistas, static fn (array $l): bool => produto_estoque_baixo($l, $estoque)));
 
     return [
         'lojas'      => $lojas,
