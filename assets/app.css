@@ -1717,15 +1717,8 @@ form.enviando { opacity: .6; pointer-events: none; transition: opacity .15s ease
 .lj-fim { position: sticky; bottom: calc(5.4rem + env(safe-area-inset-bottom)); display: grid; gap: .5rem;
           padding: .7rem; border-radius: var(--raio); background: var(--elevado); border: 1px solid var(--vidro-borda); box-shadow: var(--sombra-cartao); }
 .lj-fim .botao:disabled { opacity: .45; }
-#lj-ver { position: sticky; bottom: calc(.75rem + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: .6rem; margin-top: .75rem; }
-#lj-ver strong { margin-left: auto; }
-#lj-ver #lj-itens { font-weight: 400; }
-#lj-ver[hidden], .lj-bipe[hidden] { display: none; }
-.lj-pagar { display: grid; gap: .6rem; }
-.lj-pagar .botao { margin: 0; }
 /* No carrinho, so o carrinho: some a saudacao, a conta e os avisos. */
 .lj-no-carrinho > :not(#lj-form) { display: none; }
-#lj-titulo:focus { outline: none; }
 .lj-total { display: flex; justify-content: space-between; margin: .2rem 0; font-size: 1.05rem; }
 .lj-voltar { display: flex; align-items: center; justify-content: center; gap: .5rem; margin: 0 0 1rem; }
 .lj-voltar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }

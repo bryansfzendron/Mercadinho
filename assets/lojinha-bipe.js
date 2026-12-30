@@ -45,6 +45,7 @@ window.lojinhaBipe = function (aoBipar) {
         btn.querySelector('span').textContent = 'Fechar';
         btn.setAttribute('aria-expanded', 'true');
         dizer('Abrindo a câmera…');
+        caixa.scrollIntoView({ block: 'nearest' });   // a busca pode estar fixa, com a pagina rolada
         try {
             var l = await Scanner.iniciar(caixa.querySelector('video'), Scanner.BARRAS, function (c) { if (minha === vez) lido(c); });
             if (minha !== vez) { l.parar({ liberar: btn.getAttribute('aria-expanded') !== 'true' }); return; }   // fechou enquanto abria

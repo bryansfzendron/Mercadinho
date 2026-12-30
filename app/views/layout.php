@@ -7,7 +7,8 @@ $flashes = flash_pegar();
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#071c3d">
+<?php $vitrine = str_starts_with($rota, '/empresa'); // quem compra: tema claro proprio ?>
+<meta name="theme-color" content="<?= $vitrine ? '#fff8f0' : '#071c3d' ?>">
 <title><?= e($titulo) ?> · Alpha Market</title>
 <?php // O puxar-para-atualizar pede a sincronizacao por POST, e toda rota que
       // grava exige o token. So sai para quem esta logado. ?>
@@ -21,10 +22,12 @@ $flashes = flash_pegar();
 <link rel="apple-touch-icon" href="/assets/icone-apple.png">
 <meta name="apple-mobile-web-app-title" content="Alpha Market">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="/assets/app.css?v=84">
+<meta name="apple-mobile-web-app-status-bar-style" content="<?= $vitrine ? 'default' : 'black-translucent' ?>">
+<link rel="stylesheet" href="/assets/app.css?v=85">
+<?php if ($vitrine): ?><link rel="stylesheet" href="/assets/vitrine.css?v=1">
+<?php endif; ?>
 </head>
-<body>
+<body<?= $vitrine ? ' class="vitrine"' : '' ?>>
 
 <?php if ($usuario): ?>
 <header class="topo">

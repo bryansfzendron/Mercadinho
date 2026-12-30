@@ -1,0 +1,145 @@
+/* Vitrine: o visual de quem compra (/empresa). So essas telas carregam este arquivo.
+   Tema claro sempre, tambem com o celular no modo escuro. */
+.vitrine {
+    color-scheme: light;
+    --laranja: #f26b1d;          /* preenchimento, com texto branco grande ou icone */
+    --laranja-escuro: #bf4e0b;   /* texto laranja, ou texto branco pequeno em cima: contraste AA */
+    --fundo: #fff8f0; --cartao: #fff; --elevado: #fff; --texto: #241a12; --suave: #786a5c; --borda: #f5e7d8;
+    --marca: var(--laranja-escuro); --marca-forte: var(--laranja); --sobre-marca: #fff;
+    --tinta-marca: #fdeadd; --vermelho: #d92d20; --tinta-vermelha: #fdeceb;
+    --ambar: #bf4e0b; --tinta-ambar: #fdeadd; --positivo: #15803d; --tinta-positiva: #e6f4ea;
+    --vidro: #fff; --vidro-borda: #f5e7d8; --vidro-brilho: transparent; --vidro-sombra: rgba(36, 26, 18, .14);
+    --sombra-cartao: 0 1px 2px rgba(36, 26, 18, .04), 0 6px 18px rgba(36, 26, 18, .05);
+    --raio: 16px;
+}
+.vitrine h1 { font-weight: 800; }
+.vitrine .botao { min-height: 52px; border-radius: 14px; font-size: 19px; font-weight: 800; border: 0; box-shadow: none;
+    background: var(--laranja); color: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; transition: transform .15s ease, background-color .2s ease; }
+.vitrine .botao-alt { background: #fff; color: var(--texto); border: 1px solid #e6d3bf; font-size: 17px; font-weight: 700; }
+.vitrine .botao:hover { filter: none; }
+.vitrine .botao:active { opacity: 1; }
+.vitrine button { font-family: inherit; -webkit-tap-highlight-color: transparent; }
+.vitrine :focus-visible { outline: 3px solid var(--laranja-escuro); outline-offset: 2px; }
+.vitrine #lj-titulo:focus { outline: none; }
+
+/* ---------- cabecalho ---------- */
+.vitrine .conteudo { display: flex; flex-direction: column; }
+.vitrine .conteudo > * { min-width: 0; }
+.vitrine .conteudo:has(#lj-catalogo:not([hidden])) { max-width: 1100px; }
+.vitrine .conteudo:has(#lj-tela:not([hidden])) { max-width: 560px; }
+.vt-topo { order: -1; display: flex; align-items: center; justify-content: space-between; margin-bottom: .6rem; }
+.vt-marca { display: flex; align-items: center; gap: .5rem; min-height: 44px; color: var(--texto); font-size: 1.2rem; font-weight: 800; letter-spacing: -.02em; }
+.vt-marca:hover { text-decoration: none; }
+.vt-marca img { width: auto; height: 28px; }
+.vt-marca b { color: var(--laranja-escuro); font-weight: 800; }
+.vt-sacola { position: relative; width: 46px; height: 46px; padding: 0; border: 1px solid var(--borda); border-radius: 14px; background: #fff; color: var(--texto); cursor: pointer; }
+.vt-sacola svg { display: block; width: 24px; height: 24px; margin: auto; }
+.vt-sacola svg, .vt-vazio svg, .vt-foto svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#vt-selo { position: absolute; top: -7px; right: -7px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px;
+    background: var(--laranja-escuro); color: #fff; font-size: .78rem; font-weight: 800; line-height: 22px; text-align: center; }
+.vt-pulsa { animation: vt-pulsa .25s ease-out; }
+@keyframes vt-pulsa { 40% { transform: scale(1.35); } }
+.vt-ola { margin-bottom: .7rem; }
+.vt-ola h1 { font-size: 1.15rem; margin: 0; }
+.vt-ola p { margin: .1rem 0 0; color: var(--suave); font-size: .92rem; }
+.vitrine .lj-conta { padding: .5rem .8rem; margin-bottom: .5rem; border-width: 1px; }
+.vitrine .lj-conta-icone { width: 34px; height: 34px; border-radius: 10px; }
+.vitrine .lj-conta-icone svg { width: 20px; height: 20px; }
+.vitrine .lj-conta-valor { font-size: 1.1rem; font-weight: 800; }
+
+/* ---------- busca, bipar e categorias ---------- */
+.vitrine .lj-achar { position: sticky; top: 0; z-index: 6; margin: 0 -1rem; padding: .5rem 1rem; background: var(--fundo); }
+.vitrine:has(.topo) .lj-achar { top: calc(3rem + env(safe-area-inset-top)); }
+.vitrine .lj-achar input { min-height: 48px; padding-left: 2.7rem; border-radius: 14px; border: 1px solid #e6d3bf;
+    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23786a5c' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='M16 16l4.5 4.5'/%3E%3C/svg%3E") .8rem 50% / 22px no-repeat; }
+.vitrine input::placeholder { color: var(--suave); opacity: 1; }
+.vitrine .lj-achar .botao { min-height: 48px; padding: 0 .85rem; background: #3b2f26; font-size: 1rem; font-weight: 700; }
+.vitrine .camera-caixa { margin-top: .4rem; scroll-margin-top: 5rem; }
+.vitrine .lj-bipe button { min-height: 44px; font-weight: 700; }
+.vt-chips { display: flex; gap: .5rem; margin: .15rem -1rem .6rem; padding: .2rem 1rem; overflow-x: auto; scrollbar-width: none; }
+.vt-chips::-webkit-scrollbar { display: none; }
+.vt-chips button { flex: none; min-height: 42px; padding: 0 1.05rem; border: 1px solid #e6d3bf; border-radius: 21px; background: #fff; color: var(--texto);
+    font-size: .95rem; font-weight: 700; cursor: pointer; transition: background-color .2s ease, color .2s ease, border-color .2s ease; }
+.vt-chips button[aria-pressed="true"] { background: var(--laranja-escuro); border-color: var(--laranja-escuro); color: #fff; }
+
+/* ---------- grade ---------- */
+.vt-grade { list-style: none; margin: 0; padding: 0 0 4.5rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+@media (min-width: 640px) { .vt-grade { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; } }
+@media (min-width: 960px) { .vt-grade { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.vt-card { display: flex; flex-direction: column; padding: .65rem; overflow: hidden; background: #fff; border: 1px solid var(--borda); border-radius: 16px;
+    box-shadow: var(--sombra-cartao); transition: border-color .2s ease; }
+.vt-no-carrinho { border-color: var(--laranja); }
+.vt-foto { position: relative; height: 156px; margin: -.65rem -.65rem .55rem; background: #fff; }
+@media (min-width: 640px) { .vt-foto { height: 180px; } }
+.vt-foto img { position: relative; display: block; width: 100%; height: 100%; padding: 1.7rem .5rem .2rem; object-fit: contain; }
+.vt-foto > svg { position: absolute; inset: 0; margin: auto; width: 44px; height: 44px; color: #d9c5b0; }
+.vt-foto.vt-pronta:has(img) > svg { display: none; }
+.vt-foto:not(.vt-pronta) { background: linear-gradient(100deg, #fbf1e6 35%, #fffaf4 50%, #fbf1e6 65%) 0 0 / 220% 100%; animation: vt-brilho 1.2s linear infinite; }
+@keyframes vt-brilho { from { background-position: 120% 0; } to { background-position: -100% 0; } }
+.vt-selo { position: absolute; top: .5rem; left: .5rem; padding: .2rem .45rem; border-radius: 7px; background: #d92d20; color: #fff; font-size: .66rem; font-weight: 800; letter-spacing: .02em; }
+.vt-selo-fim { background: #3b2f26; }
+.vt-nome { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; height: 2.6em; font-size: .95rem; line-height: 1.3; }
+/* O contador entra na linha do + e o preco sobe para a do estoque: o cartao nao muda de altura. */
+.vt-pe { display: grid; grid-template: "e e" 26px "p q" 44px / 1fr auto; align-items: center; margin-top: .3rem; }
+.vt-estoque { grid-area: e; color: var(--suave); font-size: .82rem; }
+.vt-pouco { color: #d92d20; font-weight: 600; }
+.vt-preco { grid-area: p; font-size: 1.2rem; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; }
+.vt-pe .lj-qtd { grid-area: q; }
+.vt-no-carrinho .vt-estoque { display: none; }
+.vt-no-carrinho .vt-preco { grid-area: e; }
+.vt-no-carrinho .vt-pe .lj-qtd { grid-area: p / p / q / q; justify-content: space-between; }
+.vitrine .lj-qtd button { width: 42px; height: 42px; padding: 0; border: 0; background: #fdeadd; color: var(--laranja-escuro); font-size: 1.6rem; font-weight: 700;
+    transition: transform .15s ease, background-color .2s ease; }
+.vitrine .lj-qtd .lj-mais, .vitrine .lj-qtd .vt-bmais { background: var(--laranja); color: #fff; }
+.vitrine .lj-qtd button:disabled { background: #efe6dc; color: #8f8073; cursor: default; transform: none; }
+.vitrine .lj-n { font-size: 1.05rem; font-weight: 800; }
+.vt-esgotado .vt-foto img { filter: grayscale(1); opacity: .5; }
+.vt-esgotado { background: #fdfaf6; }
+.vt-esgotado .vt-foto { background: #fdfaf6; }
+.vt-esgotado .vt-nome, .vt-esgotado .vt-preco { color: var(--suave); }
+
+/* ---------- barra do carrinho ---------- */
+#lj-ver { position: fixed; z-index: 7; left: 1rem; right: 1rem; bottom: calc(.75rem + env(safe-area-inset-bottom)); max-width: 560px; min-height: 58px; margin: 0 auto; padding: 0 1.1rem;
+    display: flex; align-items: center; justify-content: space-between; gap: .8rem; border: 0; border-radius: 16px; background: #241a12; color: #fff; font-size: 1rem; font-weight: 600;
+    box-shadow: 0 8px 24px rgba(36, 26, 18, .28); cursor: pointer; animation: vt-sobe .2s ease-out; }
+#lj-ver strong { font-size: 1.15rem; font-weight: 800; white-space: nowrap; }
+.vitrine:has(.barra) #lj-ver { bottom: calc(5.4rem + env(safe-area-inset-bottom)); }
+@keyframes vt-sobe { from { transform: translateY(120%); } }
+
+/* ---------- estados vazios ---------- */
+.vt-vazio { padding: 2.5rem 1rem; text-align: center; color: var(--suave); }
+.vt-vazio svg { width: 64px; height: 64px; color: #d9b08c; }
+.vt-vazio p { margin: .6rem 0 1.2rem; color: var(--texto); font-size: 1.1rem; font-weight: 600; }
+.vt-vazio .botao { width: auto; min-width: 220px; }
+
+/* ---------- carrinho ---------- */
+.vt-link { min-height: 44px; padding: 0; border: 0; background: none; color: var(--laranja-escuro); font-size: .95rem; font-weight: 700; cursor: pointer; }
+#lj-titulo { margin: .2rem 0 0; font-size: 1.6rem; }
+.vt-sub { margin: .15rem 0 1rem; color: var(--suave); }
+.vt-linhas { list-style: none; margin: 0; padding: 0; }
+.vt-linha { display: flex; align-items: center; gap: .7rem; margin-bottom: .6rem; padding: .7rem; background: #fff; border: 1px solid var(--borda); border-radius: 16px; box-shadow: var(--sombra-cartao); }
+.vt-linha img, .vt-sem-foto { flex: none; width: 58px; height: 58px; object-fit: contain; border-radius: 10px; background: #fff; }
+.vt-linha-meio { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: .95rem; line-height: 1.3; overflow-wrap: anywhere; }
+.vt-unidade { color: var(--suave); font-size: .82rem; }
+.vt-linha-sub { font-weight: 800; }
+.vt-sugestao { display: flex; align-items: center; justify-content: space-between; gap: .7rem; margin: .2rem 0 .8rem; padding: .7rem .8rem; border: 1.5px dashed #f0b48c; border-radius: 16px; background: #fff3e9; font-size: .9rem; }
+#vt-sug-preco { white-space: nowrap; }
+.vt-sugestao button { flex: none; min-height: 42px; padding: 0 .9rem; border: 0; border-radius: 12px; background: #fff; color: var(--laranja-escuro); font-size: .92rem; font-weight: 800; cursor: pointer; }
+.vt-resumo { margin: 0 0 1rem; padding: .9rem 1rem; background: #fff; border: 1px solid var(--borda); border-radius: 16px; box-shadow: var(--sombra-cartao); }
+.vt-resumo > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: .2rem 0; color: var(--suave); }
+.vt-resumo dd { margin: 0; color: var(--texto); text-align: right; }
+.vt-resumo .vt-total { margin-top: .5rem; padding-top: .7rem; border-top: 1px solid var(--borda); color: var(--texto); font-weight: 800; }
+.vt-resumo .vt-total dd { font-size: 1.6rem; letter-spacing: -.02em; }
+.vt-pagar { display: grid; gap: .6rem; }
+.vitrine .vt-pagar .botao { margin: 0; padding: .5rem; }
+.vitrine .vt-pix { min-height: 58px; background: #00a396; }
+.vitrine .vt-cartao { background: #fff; border: 1px solid #e6d3bf; color: var(--texto); font-size: 17px; font-weight: 700; }
+.vt-anotar { min-height: 46px; border: 0; background: none; color: var(--suave); font-size: .98rem; font-weight: 600; cursor: pointer; }
+.vt-confianca { margin: .3rem 0 0; color: var(--suave); font-size: .82rem; text-align: center; }
+
+@media (hover: hover) {
+    .vt-card:not(.vt-esgotado):hover { border-color: #f0b48c; }
+    .vitrine .lj-qtd .lj-mais:not(:disabled):hover, .vitrine .lj-qtd .vt-bmais:not(:disabled):hover { background: #d95a10; }
+    .vt-anotar:hover, .vt-link:hover { text-decoration: underline; }
+}
+@media (prefers-reduced-motion: reduce) { .vitrine *, .vitrine *::before { animation: none !important; transition: none !important; } }

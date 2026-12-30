@@ -81,6 +81,16 @@ checar('nao pago', lojinha_ip_confere(['paid' => false] + $pg, 1500), false);
 checar('sem resposta', lojinha_ip_confere([], 1500), false);
 checar('centavos', lojinha_ip_itens([['descricao' => 'Tubaina', 'qtd' => 3, 'preco' => '3.40'], ['descricao' => 'Agua', 'qtd' => 1, 'preco' => 2.5]])['centavos'], 1270);
 
+// Nome e categoria na vitrine
+foreach (['BATATA PRINGLES ORIGINAL 104G' => 'Batata Pringles Original 104g', 'H2O 500ML LIMONETO' => 'H2O 500ml Limoneto',
+    'REFRIGERANTE PEPSI BLACK LT 350ML' => 'Refrigerante Pepsi Black LT 350ml', "CHOCOLATE/HERSHEY'S OVOMALTINE 77G" => "Chocolate/Hershey's Ovomaltine 77g",
+    'ENERGÉTICO MONSTER 473ML' => 'Energético Monster 473ml', 'CHOCOLATE LACTA SONHO DE VALSA 98G' => 'Chocolate Lacta Sonho de Valsa 98g',
+    'ÁGUA 1,5L' => 'Água 1,5L', 'YoPRO Bebida Láctea UHT 250ml' => 'YoPRO Bebida Láctea UHT 250ml'] as $de => $para) {
+    checar($de, lojinha_nome($de), $para);
+}
+checar('categorias', array_map('lojinha_categoria', ['BEBIDAS 1', 'SALGADINHOS e APERITIVOS', 'CHOCOLATES DOCES GULOSEIMAS 1', 'MERCEARIA', '', null]),
+    ['Bebidas', 'Snacks', 'Doces', 'Mercearia', '', '']);
+
 // Foto do produto: vira WebP de ate 600 px; o que nao e imagem e recusado
 if (function_exists('imagewebp')) {
     $tmp = tempnam(sys_get_temp_dir(), 'lj');

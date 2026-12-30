@@ -274,6 +274,44 @@ function lojinha_carrinho(array $qtds): array
 }
 
 /**
+ * O nome do TouchPay para ler na vitrine: "BATATA PRINGLES ORIGINAL 104G" vira
+ * "Batata Pringles Original 104g". So mexe em nome todo em maiusculas; sigla e
+ * o que tem numero no meio (H2O), nao tem vogal (LT) ou esta na lista.
+ */
+function lojinha_nome(string $n): string
+{
+    if (mb_strtoupper($n) !== $n) {
+        return $n;
+    }
+    $primeira = true;
+    return preg_replace_callback('/[\p{L}\d]+(?:\x27\p{L}+)?/u', static function (array $m) use (&$primeira): string {
+        [$p, $inicio, $primeira] = [$m[0], $primeira, false];
+        if (preg_match('/^\d+(ML|G|KG|MG|CM|UN)$/', $p)) {
+            return mb_strtolower($p);
+        }
+        if (preg_match('/\d/', $p) || !preg_match('/[AEIOUÀ-Ü]/u', $p) || in_array($p, ['UHT', 'PET', 'UN', 'BBQ', 'IPA'], true)) {
+            return $p;
+        }
+        if (!$inicio && in_array($p, ['E', 'DE', 'DO', 'DA', 'DOS', 'DAS', 'COM', 'SEM', 'EM', 'AO', 'A', 'O'], true)) {
+            return mb_strtolower($p);
+        }
+        return mb_strtoupper(mb_substr($p, 0, 1)) . mb_strtolower(mb_substr($p, 1));
+    }, $n) ?? $n;
+}
+
+/** A categoria do TouchPay no nome da vitrine; vazio quando o produto nao tem. As contas repetem algumas com " 1" no fim. */
+function lojinha_categoria(?string $c): string
+{
+    $c = mb_strtoupper(trim(preg_replace('/\s+\d+$/', '', trim((string) $c)) ?? ''));
+    foreach (['BEBID' => 'Bebidas', 'SALGAD' => 'Snacks', 'SNACK' => 'Snacks', 'CHOCOL' => 'Doces', 'DOCE' => 'Doces'] as $tem => $nome) {
+        if (str_contains($c, $tem)) {
+            return $nome;
+        }
+    }
+    return $c === '' ? '' : lojinha_nome($c);
+}
+
+/**
  * Grava o pedido e tira do estoque. Estoque pode ficar negativo: a pessoa ja
  * esta com o produto na mao, e o negativo avisa que e hora de recontar.
  */
@@ -406,7 +444,10 @@ function rota_lojinha(string $rota, string $m): void
         ver('lojinha', [
             'tela'    => 'catalogo',
             'cliente' => $c,
-            'itens'   => q('SELECT l.id, l.descricao, l.imagem, l.preco, l.estoque, ' . LOJINHA_EANS . '
+            'itens'   => q('SELECT l.id, l.descricao, l.imagem, l.preco, l.estoque, ' . LOJINHA_EANS . ',
+                            (SELECT MAX(t.categoria) FROM loja_itens t WHERE t.descricao = l.descricao OR t.produto_id = l.produto_id) categoria,
+                            (SELECT COALESCE(SUM(pi.qtd), 0) FROM lojinha_pedido_itens pi JOIN lojinha_pedidos p ON p.id = pi.pedido_id
+                             WHERE pi.item_id = l.id AND p.status <> "cancelado") vendidos
                             FROM lojinha_itens l WHERE l.ativo = 1 ORDER BY l.descricao'),
             'devendo' => (float) qv("SELECT COALESCE(SUM(total),0) FROM lojinha_pedidos WHERE cliente_id = ? AND status = 'aberto'", [$cid]),
         ], 'Lojinha');
