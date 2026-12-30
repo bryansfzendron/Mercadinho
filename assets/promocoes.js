@@ -164,7 +164,7 @@
             + (zero ? '<p class="sp-alerta">' + conta(zero, 'está', 'estão') + ' com estoque zero no app. Confira a prateleira.</p>' : '')
             + previa(itens, (i) => '<span>' + esc(i.onde) + ' · −' + i.pct + '% · <s>' + reais(i.preco) + '</s> <b>' + reais(i.por) + '</b></span>'
                 + '<span>' + (i.fim === raiz.dataset.hoje ? 'Só hoje, ' + dm(i.fim) : 'De ' + dm(raiz.dataset.hoje) + ' a ' + dm(i.fim) + ', a validade')
-                + ' · margem de ' + Math.round((i.por - i.custo) * 100 / i.custo) + '%</span>'),
+                + ' · ' + Math.round((i.por - i.custo) * 100 / i.custo) + '% sobre o custo</span>'),
             itens.length === 1 ? 'Ativar no TouchPay' : 'Ativar as ' + itens.length,
             () => mandar(itens, '/api/promocao/criar',
                 (i) => ({ pdv: i.pdv, produto: i.produto, percentual: i.pct, inicio: raiz.dataset.hoje, fim: i.fim, visto_preco: i.preco }), 'Ativada', '“No ar”'));
