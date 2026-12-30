@@ -254,16 +254,18 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
               // celular so desenha os ate 30 que batem com o filtro e os marcados. ?>
         <script type="application/json" id="lj-cat-dados"><?= json_encode(array_map(static fn (array $a): array => [
             (int) $a['id'], $a['descricao'], normalizar_texto($a['descricao']),
-            $a['preco_venda'] !== null ? number_format((float) $a['preco_venda'], 2, ',', '') : '', (string) $a['imagem'],
+            $a['preco_venda'] !== null ? number_format((float) $a['preco_venda'], 2, ',', '') : '', (string) $a['imagem'], (string) $a['eans'],
         ], $catalogo), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+        <script type="application/json" id="lj-ja-dados"><?= json_encode(array_map(static fn (array $i): array => [$i['descricao'], (string) $i['eans']], $itens),
+            JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
         <form method="post" action="/lojinha" id="lj-cat">
             <?= csrf_campo() ?>
             <input type="hidden" name="acao" value="itens_adicionar">
             <input type="hidden" name="volta" value="/lojinha/produtos">
             <h3 id="lj-sel-titulo" hidden>Selecionados</h3>
             <ul class="lista" id="lj-sel"></ul>
-            <input type="search" id="lj-filtro" placeholder="Buscar entre <?= count($catalogo) ?> produtos…" autocomplete="off">
-            <p class="ajuda" id="lj-dica">Digite parte do nome e toque em + para marcar. O preço vem do TouchPay; mude se quiser.</p>
+            <?php $busca = ['id' => 'lj-filtro', 'dica' => 'Nome ou código']; require APP . '/views/_lojinha_bipe.php'; ?>
+            <p class="ajuda" id="lj-dica">Bipe o produto, ou digite parte do nome ou do código e toque em +. São <?= count($catalogo) ?> produtos. O preço vem do TouchPay; mude se quiser.</p>
             <ul class="lista" id="lj-res"></ul>
             <div class="lj-fim"><button class="botao" type="submit" id="lj-add" disabled>Marque os produtos</button></div>
         </form>
@@ -273,7 +275,7 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
             var sel = document.getElementById('lj-sel'), res = document.getElementById('lj-res');
             var filtro = document.getElementById('lj-filtro'), dica = document.getElementById('lj-dica');
             var botao = document.getElementById('lj-add'), titulo = document.getElementById('lj-sel-titulo');
-            var marcados = {};
+            var marcados = {}, ja = JSON.parse(document.getElementById('lj-ja-dados').textContent);
 
             function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
             function campo(nome, valor, ph, tipo) {
@@ -304,9 +306,14 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
                 botao.disabled = !n; titulo.hidden = !n;
                 botao.textContent = n ? 'Adicionar ' + n + (n === 1 ? ' produto' : ' produtos') : 'Marque os produtos';
             }
-            function marcar(p) { if (marcados[p[0]]) return; marcados[p[0]] = 1; sel.appendChild(linha(p, 'tirar')); contar(); buscar(); }
+            function marcar(p) { if (marcados[p[0]]) return; marcados[p[0]] = 1; var li = linha(p, 'tirar'); sel.appendChild(li); contar(); buscar(); return li; }
             function tirar(id, li) { delete marcados[id]; li.remove(); contar(); buscar(); }
+            function temCodigo(eans, cod) { return eans.split(',').some(function (c) { return c && ('00' + c).indexOf(cod) >= 0; }); }
             function buscar() {
+                bipe.semDesfazer();
+                // So numeros, 3 ou mais: vale tambem qualquer pedaco do codigo de barras.
+                var cod = filtro.value.replace(/[\s.-]/g, '');
+                cod = /^\d{3,}$/.test(cod) ? cod : '';
                 var q = filtro.value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
                     .replace(/[^A-Z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
                 res.textContent = '';
@@ -314,14 +321,34 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
                 var partes = q.split(' '), achou = 0, total = 0, frag = document.createDocumentFragment();
                 for (var i = 0; i < dados.length; i++) {
                     var p = dados[i];
-                    if (marcados[p[0]] || !partes.every(function (w) { return p[2].indexOf(w) >= 0; })) continue;
+                    if (marcados[p[0]] || !(partes.every(function (w) { return p[2].indexOf(w) >= 0; }) || (cod && temCodigo(p[5], cod)))) continue;
                     total++;
                     if (achou < 30) { frag.appendChild(linha(p, 'marcar')); achou++; }
                 }
                 res.appendChild(frag);
                 dica.hidden = false;
-                dica.textContent = total ? (total > 30 ? 'Mostrando 30 de ' + total + ': digite mais para afinar.' : total + (total === 1 ? ' produto.' : ' produtos.')) : 'Nada com esse nome.';
+                dica.textContent = total ? (total > 30 ? 'Mostrando 30 de ' + total + ': digite mais para afinar.' : total + (total === 1 ? ' produto.' : ' produtos.')) : 'Nada encontrado.';
+                var tem = !total && cod.length > 7 && ja.filter(function (i) { return temCodigo(i[1], cod); })[0];
+                if (tem) dica.textContent = tem[0] + ' já está na lojinha.';
             }
+            // Bipar: o produto lido ja entra nos Selecionados, com o preco do TouchPay.
+            var bipe = lojinhaBipe(function (codigo) {
+                var k = bipe.chave(codigo);
+                function igual(eans) { return k !== '' && eans.split(',').some(function (c) { return bipe.chave(c) === k; }); }
+                var tem = ja.filter(function (i) { return igual(i[1]); })[0], achados = dados.filter(function (p) { return igual(p[5]); });
+                if (tem) { bipe.dizer(tem[0] + ' já está na lojinha.', { erro: true }); return; }
+                if (!achados.length) { bipe.dizer('O código ' + codigo + ' não está no TouchPay.', { erro: true }); return; }
+                bipe.leu();
+                if (achados.length > 1) {   // o mesmo codigo com nomes diferentes entre as lojas
+                    filtro.value = codigo; buscar();
+                    bipe.dizer('Esse código tem mais de um nome: escolha abaixo.');
+                    return;
+                }
+                var p = achados[0];
+                if (marcados[p[0]]) { bipe.dizer(p[1] + ' já está nos selecionados.'); return; }
+                var li = marcar(p);
+                bipe.dizer('✓ ' + p[1], { desfazer: function () { tirar(p[0], li); bipe.dizer('Tirei ' + p[1] + '.'); } });
+            });
             var espera;
             filtro.addEventListener('input', function () { clearTimeout(espera); espera = setTimeout(buscar, 150); });
             // Enter no filtro nao envia o formulario.

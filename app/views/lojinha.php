@@ -46,15 +46,7 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
     <form method="post" action="/empresa/pedido" id="lj-form">
         <?= csrf_campo() ?>
         <div id="lj-catalogo">
-        <div class="lj-achar">
-            <input type="search" id="lj-busca" placeholder="Nome ou código" aria-label="Buscar por nome ou código de barras" autocomplete="off" enterkeyhint="search">
-            <button type="button" class="botao" id="lj-bipar" aria-expanded="false" aria-controls="lj-camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a1 1 0 0 1 1-1h3M17 4h3a1 1 0 0 1 1 1v3M21 16v3a1 1 0 0 1-1 1h-3M7 20H4a1 1 0 0 1-1-1v-3M7 8.5v7M10.5 8.5v7M13.5 8.5v7M17 8.5v7"/></svg><span>Bipar</span></button>
-        </div>
-        <div class="camera-caixa larga oculto" id="lj-camera">
-            <video muted playsinline></video>
-            <div class="mira mira-larga"><b></b><i></i></div>
-        </div>
-        <div class="lj-bipe" id="lj-bipe" hidden><span role="status"></span><button type="button" id="lj-desfazer" hidden>Desfazer</button></div>
+        <?php $busca = ['id' => 'lj-busca', 'dica' => 'Nome ou código']; require APP . '/views/_lojinha_bipe.php'; ?>
         <p class="ajuda" id="lj-nada" role="status" hidden>Nenhum produto encontrado.</p>
         <ul class="lista" id="lj-itens-lista">
             <?php foreach ($itens as $i): ?>
@@ -92,7 +84,6 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
             </div>
         </div>
     </form>
-    <script src="/assets/scanner.js?v=3"></script>
     <script>
     (function () {
         var f = document.getElementById('lj-form'), busca = document.getElementById('lj-busca');
@@ -123,10 +114,10 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
             inp.value = n;
             atualizar();
             if (!total && naTela()) sair();
-            desfazer.hidden = true;   // mexeu depois do bipe: desfazer tiraria outra coisa
+            bipe.semDesfazer();   // mexeu depois do bipe: desfazer tiraria outra coisa
         });
 
-        var ver = document.getElementById('lj-ver'), lista = document.getElementById('lj-carrinho'), desfazer = document.getElementById('lj-desfazer');
+        var ver = document.getElementById('lj-ver'), lista = document.getElementById('lj-carrinho');
         var rolagem = 0, total = 0;
         function reais(v) { return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
         function atualizar() {
@@ -177,7 +168,7 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
             var sim = naTela() && total > 0, tela = document.getElementById('lj-tela');
             if (naTela() && !sim) history.replaceState(null, '', '/empresa');   // recarregou: o carrinho zerou
             if (sim !== tela.hidden) return;
-            if (sim) { rolagem = window.scrollY; fechar(); dizer(''); }
+            if (sim) { rolagem = window.scrollY; bipe.fechar(); bipe.dizer(''); }
             tela.hidden = !sim;
             document.getElementById('lj-catalogo').hidden = sim;
             f.parentNode.classList.toggle('lj-no-carrinho', sim);
@@ -199,66 +190,21 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
             mostrar();
         });
 
-        // Bipar: a camera fica aberta e cada codigo lido vale um toque no + daquele produto.
-        var btn = document.getElementById('lj-bipar'), caixa = document.getElementById('lj-camera'), msg = document.getElementById('lj-bipe');
-        var leitor = null, vez = 0, ultimo = '', quando = 0, porEan = {};
-        // Cada leitor devolve o codigo americano com ou sem zero na frente.
-        function chave(c) { return String(c).replace(/\D/g, '').replace(/^0+/, ''); }
-        document.querySelectorAll('#lj-itens-lista > li').forEach(function (li) {
-            li.dataset.eans.split(',').forEach(function (c) { if (chave(c)) porEan[chave(c)] = li; });
-        });
-        function dizer(texto, erro) { msg.firstElementChild.textContent = texto; desfazer.hidden = true; msg.hidden = !texto; msg.classList.toggle('lj-bipe-erro', !!erro); }
-        function aoBipar(codigo) {
-            // Produto parado na mira e lido sem parar: so conta de novo depois de sair dela.
-            var agora = Date.now(), repetido = codigo === ultimo && agora - quando < 4000;
-            ultimo = codigo; quando = agora;
-            if (repetido) return;
-            var li = porEan[chave(codigo)];
-            if (!li) { dizer('Não achei esse produto. Procure pelo nome.', true); return; }
+        // Bipar: cada codigo lido vale um toque no + daquele produto.
+        var porEan = {}, bipe = lojinhaBipe(function (codigo) {
+            var li = porEan[bipe.chave(codigo)];
+            if (!li) { bipe.dizer('Não achei esse produto. Procure pelo nome.', { erro: true }); return; }
+            var nome = li.querySelector('.forte').textContent;
             li.querySelector('.lj-mais').click();
-            if (navigator.vibrate) navigator.vibrate(60);
-            caixa.classList.add('leu');
-            setTimeout(function () { caixa.classList.remove('leu'); }, 500);
-            dizer('✓ ' + li.querySelector('.forte').textContent + ' · ' + li.querySelector('.lj-n').textContent + ' no carrinho');
-            desfazer.hidden = false;
-            desfazer.onclick = function () {
+            bipe.leu();
+            bipe.dizer('✓ ' + nome + ' · ' + li.querySelector('.lj-n').textContent + ' no carrinho', { desfazer: function () {
                 li.querySelector('.lj-menos').click();
-                dizer('Tirei ' + li.querySelector('.forte').textContent + '.');
-            };
-        }
-        function fechar() {
-            vez++;
-            if (leitor) leitor.parar();
-            leitor = null;
-            caixa.classList.add('oculto');
-            caixa.classList.remove('ligada');
-            btn.querySelector('span').textContent = 'Bipar';
-            btn.setAttribute('aria-expanded', 'false');
-        }
-        async function abrir() {
-            var minha = ++vez;
-            ultimo = '';
-            caixa.classList.remove('oculto');
-            btn.querySelector('span').textContent = 'Fechar';
-            btn.setAttribute('aria-expanded', 'true');
-            dizer('Abrindo a câmera…');
-            try {
-                var l = await Scanner.iniciar(caixa.querySelector('video'), Scanner.BARRAS, function (c) { if (minha === vez) aoBipar(c); });
-                if (minha !== vez) { l.parar({ liberar: btn.getAttribute('aria-expanded') !== 'true' }); return; }   // fechou enquanto abria
-                leitor = l;
-                caixa.classList.add('ligada');
-                if (!ultimo) dizer('Aponte para o código de barras.');
-            } catch (e) {
-                if (minha !== vez) return;
-                fechar();
-                dizer(e.semPermissao ? 'Sem permissão para usar a câmera. Libere nas configurações do navegador.' : e.message, true);
-            }
-        }
-        btn.addEventListener('click', function () {
-            if (btn.getAttribute('aria-expanded') === 'true') { fechar(); dizer(''); } else { abrir(); }
+                bipe.dizer('Tirei ' + nome + '.');
+            } });
         });
-        window.addEventListener('pagehide', fechar);
-        document.addEventListener('visibilitychange', function () { if (document.hidden && leitor) { fechar(); dizer(''); } });
+        document.querySelectorAll('#lj-itens-lista > li').forEach(function (li) {
+            li.dataset.eans.split(',').forEach(function (c) { if (bipe.chave(c)) porEan[bipe.chave(c)] = li; });
+        });
     })();
     </script>
     <?php endif; ?>

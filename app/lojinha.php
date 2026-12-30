@@ -25,6 +25,8 @@ declare(strict_types=1);
 
 const LOJINHA_COOKIE = 'lojinha';
 const LOJINHA_QTD_MAX = 50;
+/** Os codigos de barras de lojinha_itens l: vem do catalogo do TouchPay, pelo mesmo produto ou pelo mesmo nome. */
+const LOJINHA_EANS = '(SELECT GROUP_CONCAT(DISTINCT t.ean) FROM loja_itens t WHERE t.descricao = l.descricao OR t.produto_id = l.produto_id) eans';
 
 // ---------------------------------------------------------------------
 // Puras (testes/lojinha.php)
@@ -404,9 +406,7 @@ function rota_lojinha(string $rota, string $m): void
         ver('lojinha', [
             'tela'    => 'catalogo',
             'cliente' => $c,
-            // O codigo de barras vem do catalogo do TouchPay, pelo mesmo produto ou pelo mesmo nome.
-            'itens'   => q('SELECT l.id, l.descricao, l.imagem, l.preco, (SELECT GROUP_CONCAT(DISTINCT t.ean) FROM loja_itens t
-                            WHERE t.descricao = l.descricao OR t.produto_id = l.produto_id) eans
+            'itens'   => q('SELECT l.id, l.descricao, l.imagem, l.preco, ' . LOJINHA_EANS . '
                             FROM lojinha_itens l WHERE l.ativo = 1 ORDER BY l.descricao'),
             'devendo' => (float) qv("SELECT COALESCE(SUM(total),0) FROM lojinha_pedidos WHERE cliente_id = ? AND status = 'aberto'", [$cid]),
         ], 'Lojinha');
@@ -613,10 +613,11 @@ function rota_lojinha_admin(array $u, string $rota, string $m): void
 
     if ($rota === '/lojinha/produtos') {
         ver('lojinha_admin', $base + ['aba' => $rota,
-            'itens' => q('SELECT * FROM lojinha_itens ORDER BY ativo DESC, descricao'),
+            'itens' => q('SELECT l.*, ' . LOJINHA_EANS . ' FROM lojinha_itens l ORDER BY l.ativo DESC, l.descricao'),
             // O catalogo do TouchPay inteiro (~1.300), menos o que ja esta na
             // lojinha: marca varios, ajusta preco e quantidade, adiciona de uma vez.
-            'catalogo' => q('SELECT MIN(id) id, descricao, MAX(preco_venda) preco_venda, MAX(imagem) imagem
+            'catalogo' => q('SELECT MIN(id) id, descricao, MAX(preco_venda) preco_venda, MAX(imagem) imagem,
+                GROUP_CONCAT(DISTINCT ean) eans
                 FROM loja_itens WHERE ' . conta_pdv_sql() . ' AND descricao NOT IN (SELECT descricao FROM lojinha_itens)
                 GROUP BY descricao ORDER BY descricao'),
         ], 'Lojinha');
