@@ -91,6 +91,15 @@ foreach (['BATATA PRINGLES ORIGINAL 104G' => 'Batata Pringles Original 104g', 'H
 checar('categorias', array_map('lojinha_categoria', ['BEBIDAS 1', 'SALGADINHOS e APERITIVOS', 'CHOCOLATES DOCES GULOSEIMAS 1', 'MERCEARIA', '', null]),
     ['Bebidas', 'Snacks', 'Doces', 'Mercearia', '', '']);
 
+// Nada inteiro na tela
+checar('telefone mascarado', [lojinha_fone('5511999990000'), lojinha_fone('5511999990000', false), lojinha_fone('551133334444')], ['(11) •••••-0000', '(11) 99999-0000', '(11) ••••-4444']);
+checar('chave mascarada', [lojinha_mascarar('fulano@x.com'), lojinha_mascarar('12345678901'), lojinha_mascarar('abc'), lojinha_mascarar('')], ['f•••@x.com', '••••901', '••••c', '']);
+checar('repetidos por codigo com zero na frente ou por nome', lojinha_repetidos([
+    ['id' => 1, 'descricao' => 'COOKIE X', 'eans' => '0040141837028'], ['id' => 2, 'descricao' => 'Outro nome', 'eans' => '040141837028'],
+    ['id' => 3, 'descricao' => 'Suco', 'eans' => null], ['id' => 4, 'descricao' => 'SUCO', 'eans' => ''], ['id' => 5, 'descricao' => 'Bis', 'eans' => '789']]), [2 => 1, 4 => 3]);
+checar('qr 33x33, sem buraco', [count(qr_matriz('https://x.com/empresa')), in_array(null, array_merge(...qr_matriz('https://x.com/empresa')), true)], [33, false]);
+checar('qr longo demais', qr_matriz(str_repeat('a', 79)), null);
+
 // Foto do produto: vira WebP de ate 600 px; o que nao e imagem e recusado
 if (function_exists('imagewebp')) {
     $tmp = tempnam(sys_get_temp_dir(), 'lj');

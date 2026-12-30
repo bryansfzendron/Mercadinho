@@ -138,6 +138,165 @@ function lojinha_qtds(mixed $bruto): array
     return $ok;
 }
 
+/** 5511999990000 => "(11) 99999-0000"; mascarado, so os 4 ultimos aparecem. */
+function lojinha_fone(string $zap, bool $mascarado = true): string
+{
+    $d = substr(so_digitos($zap), 2);
+    $meio = substr($d, 2, -4);
+    return '(' . substr($d, 0, 2) . ') ' . ($mascarado ? str_repeat('•', strlen($meio)) : $meio) . '-' . substr($d, -4);
+}
+
+/** Chave Pix ou InfiniteTag para reconhecer sem expor: e-mail guarda o dominio, o resto so o fim. */
+function lojinha_mascarar(string $v): string
+{
+    if ($v === '') {
+        return '';
+    }
+    $arroba = strpos($v, '@');
+    return $arroba ? $v[0] . '•••' . substr($v, $arroba) : '••••' . substr($v, -min(4, intdiv(strlen($v), 3)));
+}
+
+/**
+ * Produtos que parecem o mesmo: algum codigo de barras igual (com ou sem zero
+ * na frente) ou o mesmo nome. Funcao pura.
+ *
+ * @param list<array> $itens id, descricao, eans
+ * @return array<int,int> id => id do primeiro igual
+ */
+function lojinha_repetidos(array $itens): array
+{
+    $visto = $r = [];
+    foreach ($itens as $i) {
+        $chaves = ['n:' . normalizar_texto((string) $i['descricao'])];
+        foreach (array_filter(explode(',', (string) $i['eans'])) as $ean) {
+            $chaves[] = 'e:' . ltrim($ean, '0');
+        }
+        foreach ($chaves as $k) {
+            if (isset($visto[$k]) && $visto[$k] !== (int) $i['id']) {
+                $r[(int) $i['id']] = $visto[$k];
+            }
+            $visto[$k] ??= (int) $i['id'];
+        }
+    }
+    return $r;
+}
+
+/**
+ * O QR do link da vitrine, em modulos (true = preto). Feito aqui para o
+ * endereco nao ir a um servico de fora.
+ *
+ * ponytail: so a versao 4-L (33x33, ate 78 letras) e a mascara 0, que bastam
+ * para um endereco; passou disso, null. Texto maior pede uma biblioteca.
+ *
+ * @return ?list<list<bool>>
+ */
+function qr_matriz(string $t): ?array
+{
+    if ($t === '' || strlen($t) > 78) {
+        return null;
+    }
+    $bits = '0100' . sprintf('%08b', strlen($t));
+    foreach (str_split($t) as $c) {
+        $bits .= sprintf('%08b', ord($c));
+    }
+    $bits .= '0000';
+    $dados = array_map('bindec', str_split(str_pad($bits, (int) ceil(strlen($bits) / 8) * 8, '0'), 8));
+    for ($i = 0; count($dados) < 80; $i++) {
+        $dados[] = $i % 2 ? 0x11 : 0xEC;
+    }
+    // Reed-Solomon, 20 palavras de correcao em GF(256) com 0x11D.
+    $vezes = static function (int $a, int $b): int {
+        for ($r = 0; $b; $b >>= 1) {
+            $r ^= $b & 1 ? $a : 0;
+            $a = ($a << 1) ^ ($a & 0x80 ? 0x11D : 0);
+        }
+        return $r;
+    };
+    $gerador = [1];
+    for ($i = 0, $raiz = 1; $i < 20; $i++, $raiz = $vezes($raiz, 2)) {
+        $novo = array_fill(0, count($gerador) + 1, 0);
+        foreach ($gerador as $k => $g) {
+            $novo[$k] ^= $g;
+            $novo[$k + 1] ^= $vezes($g, $raiz);
+        }
+        $gerador = $novo;
+    }
+    $resto = array_merge($dados, array_fill(0, 20, 0));
+    for ($i = 0; $i < 80; $i++) {
+        $f = $resto[$i];
+        foreach ($gerador as $k => $g) {
+            $resto[$i + $k] ^= $vezes($g, $f);
+        }
+    }
+    $fluxo = '';
+    foreach (array_merge($dados, array_slice($resto, 80)) as $b) {
+        $fluxo .= sprintf('%08b', $b);
+    }
+
+    $n = 33;
+    $m = array_fill(0, $n, array_fill(0, $n, null));   // [linha][coluna]; null = ainda e dado
+    foreach ([[3, 3], [3, $n - 4], [$n - 4, 3]] as [$cl, $cc]) {
+        for ($l = -4; $l <= 4; $l++) {
+            for ($c = -4; $c <= 4; $c++) {
+                $d = max(abs($l), abs($c));
+                if (isset($m[$cl + $l]) && $cc + $c >= 0 && $cc + $c < $n) {
+                    $m[$cl + $l][$cc + $c] = $d !== 2 && $d !== 4;
+                }
+            }
+        }
+    }
+    for ($l = -2; $l <= 2; $l++) {
+        for ($c = -2; $c <= 2; $c++) {
+            $m[26 + $l][26 + $c] = max(abs($l), abs($c)) !== 1;
+        }
+    }
+    for ($i = 8; $i < $n - 8; $i++) {
+        $m[6][$i] = $m[$i][6] = $i % 2 === 0;
+    }
+    // Formato: correcao L (01), mascara 000, com o BCH dele.
+    $f = 0b01000;
+    for ($i = 0, $r = $f; $i < 10; $i++) {
+        $r = ($r << 1) ^ (($r >> 9) * 0x537);
+    }
+    $f = ($f << 10 | $r) ^ 0x5412;
+    $bit = static fn (int $i): bool => (bool) ($f >> $i & 1);
+    for ($i = 0; $i < 15; $i++) {
+        $m[$i < 6 ? $i : ($i < 8 ? $i + 1 : 8)][$i < 8 ? 8 : ($i === 8 ? 7 : 14 - $i)] = $bit($i);
+        $m[$i < 8 ? 8 : $n - 15 + $i][$i < 8 ? $n - 1 - $i : 8] = $bit($i);
+    }
+    $m[$n - 8][8] = true;
+
+    $k = 0;
+    for ($c = $n - 1, $sobe = true; $c > 0; $c -= 2, $sobe = !$sobe) {
+        $c -= $c === 6 ? 1 : 0;
+        for ($i = 0; $i < $n; $i++) {
+            $l = $sobe ? $n - 1 - $i : $i;
+            foreach ([$c, $c - 1] as $col) {
+                if ($m[$l][$col] === null) {
+                    $m[$l][$col] = (($fluxo[$k++] ?? '0') === '1') !== (($l + $col) % 2 === 0);
+                }
+            }
+        }
+    }
+    return $m;
+}
+
+/** O QR em PNG de 984 px (1 bit por ponto), com a margem branca que o leitor pede. */
+function qr_png(array $m): string
+{
+    $ponto = 24;
+    $n = count($m) + 8;
+    $branco = array_fill(0, $n, false);
+    $linhas = [...array_fill(0, 4, $branco), ...array_map(static fn (array $l): array => [...array_fill(0, 4, false), ...$l, ...array_fill(0, 4, false)], $m), ...array_fill(0, 4, $branco)];
+    $cru = '';
+    foreach ($linhas as $l) {
+        $bits = implode('', array_map(static fn (bool $v): string => str_repeat($v ? '0' : '1', $ponto), $l));
+        $cru .= str_repeat("\0" . implode('', array_map(static fn (string $b): string => chr((int) bindec($b)), str_split($bits, 8))), $ponto);
+    }
+    $bloco = static fn (string $tipo, string $d): string => pack('N', strlen($d)) . $tipo . $d . pack('N', crc32($tipo . $d));
+    return "\x89PNG\r\n\x1a\n" . $bloco('IHDR', pack('NNCCCCC', $n * $ponto, $n * $ponto, 1, 0, 0, 0, 0)) . $bloco('IDAT', gzcompress($cru, 9)) . $bloco('IEND', '');
+}
+
 /** Um txid novo para o codigo Pix: ajuda a achar o pagamento no extrato. */
 function lojinha_txid(string $prefixo): string
 {
@@ -655,26 +814,67 @@ function rota_lojinha_admin(array $u, string $rota, string $m): void
         redirecionar(preg_match('#^/lojinha(/[a-z]+)?$#', $volta) ? $volta : '/lojinha');
     }
 
-    $base = ['link' => lojinha_url('/empresa'), 'pix_ok' => lojinha_pix_ok() || lojinha_ip_ok()];
+    $link = lojinha_url('/empresa');
+    if ($rota === '/lojinha/qr') {
+        $qr = qr_matriz($link);
+        if (!$qr) {
+            http_response_code(404);
+            exit;
+        }
+        header('Content-Type: image/png');
+        header('Content-Disposition: ' . (isset($_GET['baixar']) ? 'attachment' : 'inline') . '; filename="qr-lojinha.png"');
+        echo qr_png($qr);
+        exit;
+    }
+    if ($rota === '/lojinha/pix') {   // endereco antigo da aba
+        redirecionar('/lojinha/pagamentos');
+    }
 
-    if ($rota === '/lojinha/pix') {
-        ver('lojinha_admin', $base + ['aba' => $rota, 'cfg' => lojinha_config(),
-            'teste' => lojinha_pix_ok() ? lojinha_pix(1.00, 'TESTE') : null], 'Lojinha');
+    $pend = lojinha_pendencias();
+    $texto = static fn (string $k): string => is_string($_GET[$k] ?? null) ? trim($_GET[$k]) : '';
+    $busca = $texto('q');
+    $acha  = static function (string $onde) use ($busca): bool {
+        foreach (array_filter(explode(' ', normalizar_texto($busca)), 'strlen') as $w) {
+            if (!str_contains($onde, $w)) {
+                return false;
+            }
+        }
+        return true;
+    };
+    $base = ['link' => $link, 'pix_ok' => lojinha_pix_ok() || lojinha_ip_ok(), 'busca' => $busca, 'conta' => [
+        '/lojinha' => $pend['pix'] + $pend['cartao'],
+        '/lojinha/clientes' => (int) qv('SELECT COUNT(*) FROM lojinha_clientes'),
+        '/lojinha/produtos' => (int) qv('SELECT COUNT(*) FROM lojinha_itens WHERE ativo = 1'),
+    ]];
+
+    if ($rota === '/lojinha/pagamentos') {
+        ver('lojinha_admin', $base + ['aba' => $rota, 'cfg' => lojinha_config()], 'Lojinha');
     }
 
     if ($rota === '/lojinha/clientes') {
-        ver('lojinha_admin', $base + ['aba' => $rota,
-            'clientes' => q('SELECT * FROM lojinha_clientes ORDER BY nome')], 'Lojinha');
+        $ordem = in_array($texto('ordem'), ['saldo', 'recente'], true) ? $texto('ordem') : 'nome';
+        $clientes = q("SELECT c.id, c.nome, c.whatsapp, c.criado_em, COUNT(p.id) pedidos,
+                              COUNT(CASE WHEN p.status <> 'cancelado' THEN 1 END) compras,
+                              MAX(CASE WHEN p.status <> 'cancelado' THEN p.criado_em END) ultima,
+                              COALESCE(SUM(CASE WHEN p.status = 'aberto' THEN p.total END), 0) saldo,
+                              COALESCE(SUM(CASE WHEN p.status = 'a_confirmar' THEN p.total END), 0) conferir
+                       FROM lojinha_clientes c LEFT JOIN lojinha_pedidos p ON p.cliente_id = c.id
+                       GROUP BY c.id, c.nome, c.whatsapp, c.criado_em
+                       ORDER BY " . ['nome' => 'c.nome', 'saldo' => 'saldo DESC, c.nome', 'recente' => 'ultima DESC, c.nome'][$ordem]);
+        ver('lojinha_admin', $base + ['aba' => $rota, 'ordem' => $ordem,
+            'clientes' => array_values(array_filter($clientes, static fn (array $c): bool => $acha(normalizar_texto($c['nome']) . ' ' . $c['whatsapp'])))], 'Lojinha');
     }
 
     if ($rota === '/lojinha/produtos') {
-        ver('lojinha_admin', $base + ['aba' => $rota,
-            'itens' => q('SELECT l.*, ' . LOJINHA_EANS . ' FROM lojinha_itens l ORDER BY l.ativo DESC, l.descricao'),
+        $itens = q('SELECT l.*, ' . LOJINHA_EANS . ' FROM lojinha_itens l ORDER BY l.ativo DESC, l.descricao');
+        ver('lojinha_admin', $base + ['aba' => $rota, 'itens' => $itens, 'repetidos' => lojinha_repetidos($itens),
             // O catalogo do TouchPay inteiro (~1.300), menos o que ja esta na
             // lojinha: marca varios, ajusta preco e quantidade, adiciona de uma vez.
+            // Tambem pelo produto_id: quem foi renomeado aqui nao volta a aparecer.
             'catalogo' => q('SELECT MIN(id) id, descricao, MAX(preco_venda) preco_venda, MAX(imagem) imagem,
                 GROUP_CONCAT(DISTINCT ean) eans
                 FROM loja_itens WHERE ' . conta_pdv_sql() . ' AND descricao NOT IN (SELECT descricao FROM lojinha_itens)
+                AND (produto_id IS NULL OR produto_id NOT IN (SELECT produto_id FROM lojinha_itens WHERE produto_id IS NOT NULL))
                 GROUP BY descricao ORDER BY descricao'),
         ], 'Lojinha');
     }
@@ -686,29 +886,69 @@ function rota_lojinha_admin(array $u, string $rota, string $m): void
                       FROM lojinha_pedidos p JOIN lojinha_clientes c ON c.id = p.cliente_id
                       WHERE p.status = 'a_confirmar' AND p.forma = 'presencial' GROUP BY c.id, c.nome ORDER BY MAX(p.id)");
     $ids_presenciais = $presenciais ? explode(',', implode(',', array_column($presenciais, 'ids'))) : [];
-    $contas = q("SELECT c.id, c.nome, c.whatsapp, COUNT(*) n, SUM(p.total) total, MAX(p.id) ate
+    $ordem = $texto('contas') === 'idade' ? 'idade' : 'valor';
+    $contas = q("SELECT c.id, c.nome, COUNT(*) n, SUM(p.total) total, MAX(p.id) ate, MIN(p.criado_em) desde
                  FROM lojinha_pedidos p JOIN lojinha_clientes c ON c.id = p.cliente_id
-                 WHERE p.status = 'aberto' GROUP BY c.id, c.nome, c.whatsapp ORDER BY total DESC");
-    foreach ($contas as &$ct) {
-        $txt = 'Oi, ' . $ct['nome'] . '! Sua conta na lojinha deu ' . moeda($ct['total'])
-             . ' (' . $ct['n'] . ($ct['n'] == 1 ? ' compra' : ' compras') . ').';
-        // Com a InfinitePay, quem paga pelo link tem baixa sozinha; o codigo comum nao teria.
-        if (lojinha_pix_ok() && !lojinha_ip_ok()) {
-            $txt .= "\n\nPix copia e cola:\n" . lojinha_pix((float) $ct['total'], 'C' . $ct['id'] . 'A' . $ct['ate']);
-        }
-        $txt .= (lojinha_ip_ok() ? "\n\nVeja e pague aqui: " : "\n\nDetalhes: ") . lojinha_url('/empresa/conta');
-        $ct['cobrar'] = lojinha_wa($ct['whatsapp'], $txt);
-    }
-    unset($ct);
+                 WHERE p.status = 'aberto' GROUP BY c.id, c.nome ORDER BY " . ($ordem === 'idade' ? 'desde, total DESC' : 'total DESC, desde'));
     $abertos = q("SELECT id, cliente_id, total, criado_em FROM lojinha_pedidos WHERE status = 'aberto' ORDER BY criado_em DESC, id DESC");
     $compras = [];
     foreach ($abertos as $p) {
         $compras[(int) $p['cliente_id']][] = $p;
     }
+
+    // Historico: so o que ja foi pago. O total e do recorte, nao do que coube na tela.
+    $dias  = in_array($texto('dias'), ['7', '90', 'tudo'], true) ? $texto('dias') : '30';
+    $desde = $dias === 'tudo' ? '2000-01-01' : date('Y-m-d', strtotime('-' . ((int) $dias - 1) . ' days'));
+    $pagos = q("SELECT p.id, p.forma, p.total, p.criado_em, p.pago_em, c.nome, b.id AS automatico
+                FROM lojinha_pedidos p JOIN lojinha_clientes c ON c.id = p.cliente_id
+                LEFT JOIN lojinha_cobrancas b ON b.nsu = p.txid AND b.transacao IS NOT NULL
+                WHERE p.status = 'pago' AND p.pago_em >= ? ORDER BY p.pago_em DESC, p.id DESC", [$desde]);
+    $resumo = lojinha_resumo_itens(array_merge($ids_presenciais, array_column($confirmar, 'id'), array_column($abertos, 'id'), array_column($pagos, 'id')));
+    $achados = array_values(array_filter($pagos, static fn (array $p): bool => $acha(normalizar_texto($p['nome'] . ' ' . ($resumo[(int) $p['id']] ?? '')))));
+
     ver('lojinha_admin', $base + ['aba' => '/lojinha', 'confirmar' => $confirmar, 'presenciais' => $presenciais, 'compras' => $compras,
-        'resumo' => lojinha_resumo_itens(array_merge($ids_presenciais, array_column($confirmar, 'id'), array_column($abertos, 'id'))), 'contas' => $contas,
-        'automaticos' => q("SELECT b.*, c.nome FROM lojinha_cobrancas b LEFT JOIN lojinha_clientes c ON c.id = b.cliente_id
-            WHERE b.status = 'revisar' OR b.status = 'paga' ORDER BY b.status = 'revisar' DESC, b.pago_em DESC LIMIT 15")], 'Lojinha');
+        'resumo' => $resumo, 'contas' => $contas, 'ordem' => $ordem, 'dias' => $dias,
+        'recebido' => array_sum(array_column($pagos, 'total')), 'achou' => count($achados), 'achou_total' => array_sum(array_column($achados, 'total')),
+        'pagos' => array_slice($achados, 0, max(15, min(3000, (int) ($_GET['n'] ?? 0)))),
+        'revisar' => q("SELECT b.*, c.nome FROM lojinha_cobrancas b LEFT JOIN lojinha_clientes c ON c.id = b.cliente_id
+            WHERE b.status = 'revisar' ORDER BY b.pago_em DESC")], 'Lojinha');
+}
+
+/**
+ * O produto acha o codigo de barras pelo produto_id ou pelo nome igual ao do
+ * TouchPay (LOJINHA_EANS). Quem so tem o nome perderia o codigo ao mudar.
+ */
+function lojinha_pode_renomear(array $item, string $nome): bool
+{
+    return (string) $item['eans'] === ''
+        || (bool) q1('SELECT 1 FROM loja_itens WHERE descricao = ? OR produto_id = ? LIMIT 1', [$nome, $item['produto_id']]);
+}
+
+/** Dois cadastros do mesmo produto viram um: soma o estoque e leva o historico. */
+function lojinha_juntar(int $de, int $para): bool
+{
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $itens = $de !== $para ? array_column(q('SELECT id, estoque, imagem FROM lojinha_itens WHERE id IN (?, ?) FOR UPDATE', [$de, $para]), null, 'id') : [];
+        if (count($itens) !== 2) {
+            $pdo->rollBack();
+            return false;
+        }
+        $herda = (string) $itens[$para]['imagem'] === '';
+        exec_sql('UPDATE lojinha_pedido_itens SET item_id = ? WHERE item_id = ?', [$para, $de]);
+        exec_sql('UPDATE lojinha_itens SET estoque = estoque + ?, imagem = ? WHERE id = ?',
+            [(int) $itens[$de]['estoque'], $herda ? $itens[$de]['imagem'] : $itens[$para]['imagem'], $para]);
+        exec_sql('DELETE FROM lojinha_itens WHERE id = ?', [$de]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+    if (!$herda) {
+        lojinha_foto_apagar((string) $itens[$de]['imagem']);
+    }
+    return true;
 }
 
 function lojinha_admin_acao(string $acao): void
@@ -716,10 +956,18 @@ function lojinha_admin_acao(string $acao): void
     $id = (int) ($_POST['id'] ?? 0);
     switch ($acao) {
         case 'pix_salvar':
+        case 'pix_testar':
             $tipo = (string) ($_POST['pix_tipo'] ?? '');
-            $chave = pix_chave_normalizada($tipo, (string) ($_POST['pix_chave'] ?? ''));
+            // A tela nao mostra a chave salva: campo vazio mantem a que esta, se o tipo e o mesmo.
+            $atual = lojinha_config();
+            $chave = trim((string) ($_POST['pix_chave'] ?? '')) === '' && ($atual['pix_chave'] ?? '') !== '' && $atual['pix_tipo'] === $tipo
+                ? $atual['pix_chave'] : pix_chave_normalizada($tipo, (string) ($_POST['pix_chave'] ?? ''));
             $nome = pix_ascii((string) ($_POST['pix_nome'] ?? ''), 25);
             $cidade = pix_ascii((string) ($_POST['pix_cidade'] ?? ''), 15);
+            if ($acao === 'pix_testar') {
+                $falta = !$chave ? 'Essa chave não parece do tipo escolhido.' : ($nome === '' || $cidade === '' ? 'Preencha o nome e a cidade.' : null);
+                json_resposta($falta ? ['erro' => $falta] : ['codigo' => pix_codigo($chave, $nome, $cidade, 1.00, 'TESTE')], $falta ? 422 : 200);
+            }
             if (!$chave) {
                 flash('erro', 'Essa chave não parece do tipo escolhido. Confira e tente de novo.');
                 return;
@@ -731,11 +979,16 @@ function lojinha_admin_acao(string $acao): void
             exec_sql('INSERT INTO lojinha_config (id, pix_tipo, pix_chave, pix_nome, pix_cidade) VALUES (1, ?, ?, ?, ?)
                       ON DUPLICATE KEY UPDATE pix_tipo = VALUES(pix_tipo), pix_chave = VALUES(pix_chave),
                       pix_nome = VALUES(pix_nome), pix_cidade = VALUES(pix_cidade)', [$tipo, $chave, $nome, $cidade]);
-            flash('ok', 'Pix salvo. Teste o código abaixo no app do banco, sem confirmar.');
+            flash('ok', 'Pix salvo.');
             return;
         case 'ip_salvar':
             $bruta = trim((string) ($_POST['infinite_tag'] ?? ''));
-            $tag = $bruta === '' ? '' : lojinha_ip_tag($bruta);
+            // Campo vazio nao desliga: a tela nao mostra a tag salva, e apagar sem querer tiraria a baixa automatica.
+            if ($bruta === '' && empty($_POST['desligar'])) {
+                flash('ok', 'Nada mudou.');
+                return;
+            }
+            $tag = empty($_POST['desligar']) ? lojinha_ip_tag($bruta) : '';
             if ($tag === null) {
                 flash('erro', 'Essa InfiniteTag não parece certa: é o nome de usuário da conta, sem espaços.');
                 return;
@@ -767,7 +1020,7 @@ function lojinha_admin_acao(string $acao): void
             flash('ok', 'Marcado como resolvido.');
             return;
         case 'confirmar':
-            exec_sql("UPDATE lojinha_pedidos SET status = 'pago', pago_em = NOW() WHERE id = ? AND status = 'a_confirmar'", [$id]);
+            exec_sql("UPDATE lojinha_pedidos SET status = 'pago', pago_em = ? WHERE id = ? AND status = 'a_confirmar'", [date('Y-m-d H:i:s'), $id]);
             flash('ok', 'Pagamento confirmado.');
             return;
         case 'nao_caiu':
@@ -787,10 +1040,26 @@ function lojinha_admin_acao(string $acao): void
             flash('ok', 'Pedido cancelado e estoque devolvido.');
             return;
         case 'recebi':
-            $n = exec_sql("UPDATE lojinha_pedidos SET status = 'pago', pago_em = NOW()
-                           WHERE cliente_id = ? AND status = 'aberto' AND id <= ?", [$id, (int) ($_POST['ate'] ?? 0)]);
+            $n = exec_sql("UPDATE lojinha_pedidos SET status = 'pago', pago_em = ?
+                           WHERE cliente_id = ? AND status = 'aberto' AND id <= ?", [date('Y-m-d H:i:s'), $id, (int) ($_POST['ate'] ?? 0)]);
             flash('ok', $n . ($n == 1 ? ' compra marcada como paga.' : ' compras marcadas como pagas.'));
             return;
+        case 'cobrar':
+            // Montado aqui, e nao num link da pagina: o telefone e o codigo Pix nao ficam a vista.
+            $c = q1("SELECT c.id, c.nome, c.whatsapp, COUNT(*) n, SUM(p.total) total, MAX(p.id) ate
+                     FROM lojinha_pedidos p JOIN lojinha_clientes c ON c.id = p.cliente_id
+                     WHERE p.status = 'aberto' AND c.id = ? GROUP BY c.id, c.nome, c.whatsapp", [$id]);
+            if (!$c) {
+                flash('erro', 'Essa pessoa não tem mais conta em aberto.');
+                return;
+            }
+            $txt = 'Oi, ' . $c['nome'] . '! Sua conta na lojinha deu ' . moeda($c['total'])
+                 . ' (' . $c['n'] . ($c['n'] == 1 ? ' compra' : ' compras') . ').';
+            // Com a InfinitePay, quem paga pelo link tem baixa sozinha; o codigo comum nao teria.
+            if (lojinha_pix_ok() && !lojinha_ip_ok()) {
+                $txt .= "\n\nPix copia e cola:\n" . lojinha_pix((float) $c['total'], 'C' . $c['id'] . 'A' . $c['ate']);
+            }
+            redirecionar(lojinha_wa($c['whatsapp'], $txt . (lojinha_ip_ok() ? "\n\nVeja e pague aqui: " : "\n\nDetalhes: ") . lojinha_url('/empresa/conta')));
         case 'novo_cliente':
             $nome = trim((string) ($_POST['nome'] ?? ''));
             $zap = lojinha_whatsapp((string) ($_POST['whatsapp'] ?? ''));
@@ -825,7 +1094,7 @@ function lojinha_admin_acao(string $acao): void
             $n = 0;
             foreach (array_unique(array_map('intval', (array) ($_POST['add'] ?? []))) as $lid) {
                 $li = q1('SELECT produto_id, descricao, imagem, preco_venda FROM loja_itens WHERE id = ? AND ' . conta_pdv_sql(), [$lid]);
-                if (!$li || q1('SELECT 1 FROM lojinha_itens WHERE descricao = ?', [$li['descricao']])) {
+                if (!$li || q1('SELECT 1 FROM lojinha_itens WHERE descricao = ? OR produto_id = ?', [$li['descricao'], $li['produto_id']])) {
                     continue;
                 }
                 $f = is_array($cat[$lid] ?? null) ? $cat[$lid] : [];
@@ -858,18 +1127,39 @@ function lojinha_admin_acao(string $acao): void
             }
             flash($n ? 'ok' : 'erro', $n ? $n . ($n === 1 ? ' produto excluído.' : ' produtos excluídos.') : 'Marque pelo menos um produto.');
             return;
+        case 'juntar':
+            $para = (int) ($_POST['para'] ?? 0);
+            flash(...(lojinha_juntar($id, $para) ? ['ok', 'Produtos juntados: estoque somado e histórico mantido.'] : ['erro', 'Escolha dois produtos diferentes.']));
+            return;
         case 'itens_salvar':
-            $n = 0;
+            $mudou = $recusados = [];
             foreach (is_array($_POST['item'] ?? null) ? $_POST['item'] : [] as $iid => $f) {
-                if (!is_array($f)) {
+                $a = is_array($f) ? q1('SELECT l.*, ' . LOJINHA_EANS . ' FROM lojinha_itens l WHERE l.id = ?', [(int) $iid]) : null;
+                if (!$a) {
                     continue;
+                }
+                $nome = trim((string) ($f['nome'] ?? ''));
+                if ($nome === '' || $nome === $a['descricao']) {
+                    $nome = $a['descricao'];
+                } elseif (mb_strlen($nome) > 255 || !lojinha_pode_renomear($a, $nome)) {
+                    $recusados[] = lojinha_nome($a['descricao']);
+                    $nome = $a['descricao'];
                 }
                 // So a diferenca do que estava na tela: venda feita enquanto ela estava aberta nao se perde.
                 $novo = trim((string) ($f['estoque'] ?? ''));
                 $muda = is_numeric($novo) && isset($f['era']) ? (int) $novo - (int) $f['era'] : 0;
-                $n += exec_sql('UPDATE lojinha_itens SET preco = ?, estoque = estoque + ?, ativo = ? WHERE id = ?', [
-                    max(0, num_br($f['preco'] ?? 0)), $muda, empty($f['ativo']) ? 0 : 1, (int) $iid,
+                $preco = trim((string) ($f['preco'] ?? '')) === '' ? (float) $a['preco'] : max(0, round(num_br($f['preco']), 2));
+                $ativo = empty($f['ativo']) ? 0 : 1;
+                exec_sql('UPDATE lojinha_itens SET descricao = ?, preco = ?, estoque = estoque + ?, ativo = ? WHERE id = ?', [$nome, $preco, $muda, $ativo, (int) $iid]);
+                $o_que = array_filter([
+                    $nome !== $a['descricao'] ? 'nome novo' : '',
+                    abs($preco - (float) $a['preco']) >= 0.005 ? moeda($a['preco']) . ' → ' . moeda($preco) : '',
+                    $muda ? 'estoque ' . (int) $a['estoque'] . ' → ' . ((int) $a['estoque'] + $muda) : '',
+                    $ativo !== (int) $a['ativo'] ? ($ativo ? 'voltou à venda' : 'saiu de venda') : '',
                 ]);
+                if ($o_que) {
+                    $mudou[] = lojinha_nome($nome) . ' (' . implode(', ', $o_que) . ')';
+                }
             }
             $fotos = 0;
             $ruins = 0;
@@ -879,12 +1169,16 @@ function lojinha_admin_acao(string $acao): void
                 $ruins += $r === false ? 1 : 0;
             }
             if ($ruins) {
-                flash('erro', $ruins . ' foto(s) não deram certo: use JPG, PNG ou WebP. O resto foi salvo.');
+                flash('erro', ($ruins === 1 ? 'Uma foto não deu certo' : $ruins . ' fotos não deram certo') . ': use JPG, PNG ou WebP. O resto foi salvo.');
                 return;
             }
-            $txt = array_filter([$n ? $n . ($n === 1 ? ' produto mudou' : ' produtos mudaram') : '',
+            if ($recusados) {
+                flash('erro', 'Nome mantido em ' . implode(', ', $recusados) . ': é por ele que o produto acha o código de barras no TouchPay.');
+            }
+            $resto = count($mudou) - 4;
+            $txt = array_filter([$mudou ? implode('; ', array_slice($mudou, 0, 4)) . ($resto > 0 ? ' e mais ' . $resto : '') : '',
                 $fotos ? $fotos . ($fotos === 1 ? ' foto nova' : ' fotos novas') : '']);
-            flash('ok', $txt ? 'Tudo salvo (' . implode(', ', $txt) . ').' : 'Nada mudou.');
+            flash('ok', $txt ? 'Salvo: ' . implode('; ', $txt) . '.' : 'Nada mudou.');
             return;
     }
 }
