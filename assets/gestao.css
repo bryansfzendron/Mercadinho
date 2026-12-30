@@ -992,7 +992,7 @@ html:has(.mn-fixa) { scroll-padding: 5rem 0 calc(11rem + env(safe-area-inset-bot
 .lg-resumo { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin: .8rem 0 0; }
 .lg-resumo div { padding: .55rem .7rem; border-radius: 12px; background: rgba(110, 34, 4, .5); }
 .lg-resumo dt { font-size: .84rem; } .lg-resumo dd { margin: 0; font-size: 1.1rem; font-weight: 800; }
-.lg-url { margin: .3rem 0 .7rem; color: var(--suave); overflow-wrap: anywhere; }
+.lg-url { display: flex; align-items: center; min-height: 44px; margin-bottom: .3rem; overflow-wrap: anywhere; }
 .lg-botoes { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; } .vitrine .lg .lg-botoes .botao { width: 100%; padding: 0 .5rem; }
 .lg details > summary { display: flex; align-items: center; min-height: 44px; font-weight: 700; cursor: pointer; }
 .lg-link details img { display: block; width: 220px; height: auto; margin: .2rem auto .8rem; border: 1px solid var(--borda); border-radius: 12px; }

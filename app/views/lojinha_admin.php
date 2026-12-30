@@ -53,7 +53,7 @@ $recorte = $dias === 'tudo' ? 'desde o começo' : 'em ' . $dias . ' dias';
 
     <section class="cartao lg-link">
         <h2>Link da lojinha</h2>
-        <p class="lg-url"><?= e(preg_replace('#^https?://#', '', $link)) ?></p>
+        <a class="lg-url" href="<?= e($link) ?>" target="_blank" rel="noopener"><?= e(preg_replace('#^https?://#', '', $link)) ?></a>
         <div class="lg-botoes">
             <button type="button" class="botao" data-copiar="<?= e($link) ?>">Copiar link</button>
             <a class="botao botao-alt" href="https://wa.me/?text=<?= rawurlencode('Lojinha da empresa: ' . $link) ?>" target="_blank" rel="noopener" data-compartilhar="<?= e($link) ?>">Compartilhar</a>

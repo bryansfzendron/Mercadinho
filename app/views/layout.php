@@ -45,7 +45,7 @@ $bipe_notas = $rota === '/bipar' && ($_GET['de'] ?? '') === 'notas'; // acende d
         <a href="/logout" onclick="return confirm('Sair do Alpha Market neste aparelho?')">Sair</a>
     </div>
 </header>
-<?php elseif ($usuario): ?>
+<?php elseif ($usuario && !$vitrine): // o dono ve a vitrine como quem compra ?>
 <header class="topo">
     <a class="marca" href="/"><img src="/assets/logo/simplificado.png" alt="" width="28" height="22">Alpha Market</a>
     <div class="topo-dir">
@@ -71,7 +71,7 @@ $bipe_notas = $rota === '/bipar' && ($_GET['de'] ?? '') === 'notas'; // acende d
     <?= $conteudo ?>
 </main>
 
-<?php if ($usuario): ?>
+<?php if ($usuario && !$vitrine): ?>
 <nav class="barra">
     <?php // Vendas aberta pelo "Ver detalhes" (o=inicio) continua sendo Inicio, nao Loja. ?>
     <?php $do_inicio = str_starts_with($rota, '/vendas') && ($_GET['o'] ?? '') === 'inicio'; ?>
