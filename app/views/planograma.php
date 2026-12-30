@@ -41,7 +41,7 @@
         planograma mas existir no cadastro, ele entra na hora. O preço pode sair da conta
         <strong>custo × taxa</strong>, com o custo da nota do atacado, e a validade
         mostra a que já está no estoque antes de você trocar.
-        <a href="/loja?ordem=validade">Ver o que vence primeiro</a>.
+        <a href="/catalogo?ordem=validade">Ver o que vence primeiro</a>.
     </p>
     <?= mais_fim() ?>
 </div>

@@ -13,7 +13,11 @@
     }
     let oculto = false;
     try { oculto = localStorage.getItem(CHAVE) === '1'; } catch (e) {}
+    // Quem veio do alerta de vencidos quer ver a lista, mesmo tendo ocultado antes.
+    const veio = location.hash === '#pv-cartao';
+    if (veio) oculto = false;
     aplicar(oculto);
+    if (veio) cartao.scrollIntoView();
     botao.addEventListener('click', function () {
         oculto = !oculto;
         aplicar(oculto);

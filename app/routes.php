@@ -43,7 +43,16 @@ function despachar(string $rota): void
     if ($rota === '/notas/discrepancias') { rota_discrepancias($u, $m); return; }
     if ($rota === '/transacoes') { rota_transacoes($u); return; }
     if ($rota === '/produtos')  { rota_produtos($u); return; }
-    if ($rota === '/loja')      { rota_loja($u); return; }
+    if ($rota === '/loja') {
+        // Endereco antigo do catalogo, com filtro: link salvo continua valendo.
+        if (array_intersect_key($_GET, ['q' => 1, 'pdv' => 1, 'ordem' => 1, 'estoque' => 1])) {
+            redirecionar('/catalogo?' . http_build_query($_GET));
+        }
+        rota_loja_mapa($u);
+        return;
+    }
+    if ($rota === '/api/loja/promocoes') { rota_api_loja_promocoes($u); return; }
+    if ($rota === '/catalogo')  { rota_loja($u); return; }
     if ($rota === '/lojinha' || str_starts_with($rota, '/lojinha/')) { rota_lojinha_admin($u, $rota, $m); return; }
     if ($rota === '/planograma') { rota_planograma($u); return; }
     if ($rota === '/planograma/importar') { rota_repor_importar($u, $m); return; }
@@ -963,8 +972,60 @@ function rota_loja(array $u): void
     ver(
         'loja_lista',
         compact('itens', 'totais', 'pdvs', 'busca', 'pdv_id', 'ordem', 'estoque'),
-        'Loja'
+        'Catálogo'
     );
+}
+
+/**
+ * A entrada da aba Loja: o que ha em cada area e onde esta a pendencia. So
+ * le, e cada numero sai da mesma funcao que a tela de destino usa.
+ */
+function rota_loja_mapa(array $u): void
+{
+    $pdvs = loja_resumo();
+    $dados = ['tem_loja' => (bool) $pdvs,
+              'sync' => q1('SELECT status FROM sync_estado WHERE fonte = ?', [sync_chave('vendas')]),
+              'lojinha' => null];
+
+    if ($pdvs) {
+        $hoje = date('Y-m-d');
+        $mes  = vendas_relatorio(['de' => date('Y-m-01'), 'ate' => $hoje, 'agrupar' => 'produto'])['resultado'];
+        $alvo = metas_alvos(0, custos_parametros(), [], metas_de_todos_pdvs($hoje))['faturamento'];
+        $fora = array_filter(sem_planograma_listar(), static fn (array $g): bool => $g['sincronizado']);
+        $fator = avisos_config()['fator_minimo'];
+        $dados += [
+            'vencidos'  => promocoes_vencidos(),
+            'itens'     => array_sum(array_column($pdvs, 'itens')),
+            'n_pdvs'    => count($pdvs),
+            'baixo'     => count(loja_listar('', 0, 'nome', 'baixo')),
+            'fora'      => $fora ? array_sum(array_column($fora, 'total')) : null,
+            'fator'     => $fator,
+            'margem'    => avisos_margem($fator)['total'],
+            'hoje'      => (float) vendas_relatorio(['de' => $hoje, 'ate' => $hoje, 'agrupar' => 'dia'])['resultado']['receita'],
+            'mes'       => (float) $mes['receita'],
+            'meta'      => meta_progresso((float) $mes['receita'], $alvo, ...metas_dias($hoje)),
+        ];
+    }
+    if (lojinha_menu() && lojinha_tabelas_ok()) {
+        $dados['lojinha'] = lojinha_pendencias() + ['link' => lojinha_url('/empresa')];
+    }
+    ver('loja_mapa', $dados, 'Loja');
+}
+
+/**
+ * O resumo de Promocoes vem depois da tela: saber o que ja esta no ar exige
+ * perguntar ao TouchPay, e a entrada da Loja nao pode esperar por ele.
+ */
+function rota_api_loja_promocoes(array $u): void
+{
+    session_write_close(); // o painel lento nao pode prender o toque seguinte
+    $hoje = date('Y-m-d');
+    $tp   = promocoes_touchpay();
+    json_resposta([
+        'pedem' => count(promocoes_sugeridas((int) $u['id'])['sugeridas']),
+        'no_ar' => $tp === null ? null : count(array_filter($tp, static fn (array $l): bool =>
+            $l['valido'] && $l['inicio'] <= $hoje && $l['fim'] >= $hoje)),
+    ]);
 }
 
 function rota_produto_detalhe(array $u, int $id): void

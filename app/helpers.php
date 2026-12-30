@@ -666,7 +666,7 @@ function abas_loja(string $atual): string
 {
     // Sete abas (oito com a Lojinha) em duas linhas de quatro (classe abas-4), em vez de uma linha espremida.
     $nav = abas([
-        '/loja'       => 'Catálogo',
+        '/catalogo'   => 'Catálogo',
         '/planograma' => 'Repor',
         '/sem-planograma' => 'Sem planograma',
         '/promocoes'  => 'Promoções',
@@ -682,7 +682,7 @@ function abas_loja(string $atual): string
 function icones_loja(): array
 {
     return [
-        '/loja'       => icone('caixa'),
+        '/catalogo'   => icone('caixa'),
         '/planograma' => icone('repor'),
         '/sem-planograma' => icone('alerta'),
         '/promocoes'  => icone('etiqueta'),
@@ -850,6 +850,37 @@ function kpi_moldura(?float $variacao, bool $menor_melhor = false): string
     }
     $bom = $menor_melhor ? $variacao <= 0 : $variacao >= 0;
     return $bom ? 'kpi-up' : 'kpi-down';
+}
+
+/**
+ * O estado da coleta numa linha de texto, com o #puxar do puxar-atualizar.js
+ * dentro dela em vez do balao do layout (Inicio e Loja).
+ */
+function puxar_linha(?array $sync): string
+{
+    $ultimo   = sync_ultimo();
+    $situacao = sync_ultimo_texto($ultimo) ?? 'ainda não sincronizado';
+    $atrasado = $ultimo !== null && time() - strtotime($ultimo) > 3600;
+    if (($sync['status'] ?? '') === 'erro') {
+        $situacao = 'falha ao sincronizar, ' . $situacao;
+        $atrasado = true;
+    } elseif ($atrasado) {
+        $situacao .= ', puxe para sincronizar';
+    }
+    return '<span id="puxar" class="' . ($atrasado ? 'gs-atrasado' : '') . '" aria-live="polite" data-repouso="' . e($situacao) . '">'
+         . icone('sync') . '<span>' . e($situacao) . '</span></span>';
+}
+
+/** O selo da meta do mes: batida, no ritmo ou pedindo atencao. Null sem meta. Funcao pura. */
+function meta_selo(array $progresso): ?array
+{
+    if (!$progresso['tem_meta']) {
+        return null;
+    }
+    if ($progresso['batida']) {
+        return ['ok', '✓ Batida'];
+    }
+    return $progresso['projecao'] >= $progresso['meta'] ? ['ok', '✓ No ritmo'] : ['atencao', 'Atenção'];
 }
 
 /** O titulo das telas da Loja, com o icone da loja na frente. */

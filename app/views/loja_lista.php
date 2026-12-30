@@ -19,7 +19,7 @@ $ordens = [
 ];
 ?>
 <?= titulo_loja() ?>
-<?= abas_loja('/loja') ?>
+<?= abas_loja('/catalogo') ?>
 
 <?php if (!$pdvs): ?>
     <p class="vazio">
@@ -54,11 +54,11 @@ foreach ($pdvs as $p) {
     <div class="chips vf-periodos">
         <?php foreach ($estoques as $chave => $rotulo): ?>
             <a class="chip <?= $estoque === $chave ? 'ativo' : '' ?>"
-               href="/loja?<?= e(http_build_query($base + ['estoque' => $chave])) ?>"><?= e($rotulo) ?></a>
+               href="/catalogo?<?= e(http_build_query($base + ['estoque' => $chave])) ?>"><?= e($rotulo) ?></a>
         <?php endforeach; ?>
     </div>
 
-    <form method="get" action="/loja">
+    <form method="get" action="/catalogo">
         <input type="hidden" name="estoque" value="<?= e($estoque) ?>">
         <div class="vf-linha">
             <?= campo_escolha('lista', 'ordem', $ordens, (string) $ordem, 'Ordenar por', 'Ordem: ' . ($ordens[$ordem] ?? 'nome')) ?>
@@ -98,7 +98,7 @@ foreach ($pdvs as $p) {
         <p class="ajuda">
             Só os itens com validade cadastrada, do que vence primeiro para o que vence depois.
             <?php if ($estoque === ''): ?>
-                <a href="/loja?<?= e(http_build_query($base + ['estoque' => 'com'])) ?>">Só o que tem estoque</a>
+                <a href="/catalogo?<?= e(http_build_query($base + ['estoque' => 'com'])) ?>">Só o que tem estoque</a>
                 tira o que já saiu da prateleira.
             <?php endif; ?>
         </p>

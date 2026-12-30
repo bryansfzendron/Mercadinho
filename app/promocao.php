@@ -1003,6 +1003,25 @@ function promocoes_sugeridas(int $usuario_id): array
 }
 
 /**
+ * Os vencidos com estoque, a mesma regra da lista "retirar" acima, mas sem
+ * analisar item nem falar com o TouchPay: serve ao alerta das telas de entrada.
+ *
+ * @return array{total:int, desde:?string}
+ */
+function promocoes_vencidos(): array
+{
+    $l = q1(
+        'SELECT COUNT(*) AS total, MIN(li.validade) AS desde
+           FROM loja_itens li
+           JOIN loja_pdvs p ON p.id = li.pdv_id
+          WHERE p.ativo = 1 AND p.unificado_para IS NULL AND ' . conta_sql('p.conta_id') . '
+            AND li.validade < ? AND li.estoque > 0',
+        [date('Y-m-d')]
+    );
+    return ['total' => (int) $l['total'], 'desde' => $l['desde']];
+}
+
+/**
  * Quanto trabalho cada mercadinho tem na aba: itens pedindo promocao e
  * vencidos na prateleira. E o que o filtro da aba mostra ao lado do nome.
  *

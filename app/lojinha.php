@@ -624,6 +624,20 @@ function lojinha_foto_apagar(string $url): void
 // Rotas do dono: /lojinha
 // ---------------------------------------------------------------------
 
+/** O que pede atencao na lojinha, nas mesmas contas da tela dela. */
+function lojinha_pendencias(): array
+{
+    $p = q1("SELECT COUNT(DISTINCT CASE WHEN status = 'a_confirmar' AND forma = 'presencial' THEN cliente_id END) AS cartao,
+                    COUNT(CASE WHEN status = 'a_confirmar' AND forma <> 'presencial' THEN 1 END) AS pix,
+                    COUNT(DISTINCT CASE WHEN status = 'aberto' THEN cliente_id END) AS contas,
+                    COALESCE(SUM(CASE WHEN status = 'aberto' THEN total END), 0) AS devendo
+               FROM lojinha_pedidos");
+    $i = q1('SELECT COUNT(CASE WHEN estoque > 0 THEN 1 END) AS a_venda, COUNT(CASE WHEN estoque <= 0 THEN 1 END) AS esgotados
+               FROM lojinha_itens WHERE ativo = 1');
+    return array_map('intval', $i) + ['cartao' => (int) $p['cartao'], 'pix' => (int) $p['pix'],
+                                      'contas' => (int) $p['contas'], 'devendo' => (float) $p['devendo']];
+}
+
 function rota_lojinha_admin(array $u, string $rota, string $m): void
 {
     if (!lojinha_e_dono($u)) {

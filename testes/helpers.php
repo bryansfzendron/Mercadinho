@@ -205,6 +205,11 @@ checar('junta o mesmo produto, e so ele', array_map(static fn (array $x): array 
 checar('soma do grupo', [$g[0]['quantidade'], $g[0]['bruto'], $g[0]['desconto'], $g[0]['liquido']], [5.0, 10.0, 1.0, 9.0]);
 checar('mesmo nome com codigo diferente', array_column($g, 'homonimo'), [true, true, false, false, true]);
 
+// ---- Loja ----
+$prog = static fn (float $feito, float $meta): array => ['tem_meta' => $meta > 0, 'batida' => $meta > 0 && $feito >= $meta, 'projecao' => $feito * 2, 'meta' => $meta];
+checar('selo da meta', array_map('meta_selo', [$prog(10, 0), $prog(10, 10), $prog(5, 10), $prog(4, 10)]),
+    [null, ['ok', '✓ Batida'], ['ok', '✓ No ritmo'], ['atencao', 'Atenção']]);
+
 // ---- Configuracoes ----
 $cron_ok = ['nunca' => false, 'atrasado' => false, 'minutos' => 3, 'quando' => '2026-12-30 11:40:00', 'mensagem' => null, 'erro' => false];
 $fontes  = static fn (string $l = 'ok', string $v = 'ok'): array => ['loja' => ['status' => $l, 'mensagem' => null], 'vendas' => ['status' => $v, 'mensagem' => 'login recusado']];

@@ -23,17 +23,6 @@ $hora     = (int) date('G');
 $saudacao = $hora < 5 || $hora >= 18 ? 'Boa noite' : ($hora < 12 ? 'Bom dia' : 'Boa tarde');
 $primeiro = explode(' ', trim((string) $u['nome']))[0];
 
-// O estado da coleta mora na linha da data, nunca por cima do conteudo.
-$ultimo   = sync_ultimo();
-$situacao = sync_ultimo_texto($ultimo) ?? 'ainda não sincronizado';
-$atrasado = $ultimo !== null && time() - strtotime($ultimo) > 3600;
-if (($sync['status'] ?? '') === 'erro') {
-    $situacao = 'falha ao sincronizar, ' . $situacao;
-    $atrasado = true;
-} elseif ($atrasado) {
-    $situacao .= ', puxe para sincronizar';
-}
-
 $periodos = [
     'hoje'   => ['Hoje',   'Vendido hoje',      $h['total'], 'vs. ontem no mesmo horário', '/transacoes'],
     'semana' => ['Semana', 'Vendido na semana', $s['total'], 'vs. semana passada até este horário',
@@ -46,8 +35,7 @@ $periodos = [
 <div class="gs-ola">
     <h1><?= e($saudacao . ', ' . $primeiro) ?></h1>
     <p><?= e(dia_semana_longo($h['data']) . ', ' . dia_mes_extenso($h['data'])) ?> ·
-        <?php // O indicador do puxar-atualizar.js, aqui dentro da linha em vez do balao do layout. ?>
-        <span id="puxar" class="<?= $atrasado ? 'gs-atrasado' : '' ?>" aria-live="polite" data-repouso="<?= e($situacao) ?>"><?= icone('sync') ?><span><?= e($situacao) ?></span></span>
+        <?= puxar_linha($sync) ?>
     </p>
 </div>
 
@@ -104,7 +92,7 @@ foreach ($pdvs as $p) {
 </div>
 
 <?php if ($estoque_baixo > 0): ?>
-<a class="gs-alerta" href="/loja?<?= e(http_build_query(['estoque' => 'baixo', 'pdv' => $pdv_id ?: null])) ?>">
+<a class="gs-alerta" href="/catalogo?<?= e(http_build_query(['estoque' => 'baixo', 'pdv' => $pdv_id ?: null])) ?>">
     <?= icone('alerta') ?>
     <span><b class="gs-dado"><?= $estoque_baixo ?></b> <?= $estoque_baixo === 1 ? 'produto que vendeu nos últimos 7 dias está' : 'produtos que venderam nos últimos 7 dias estão' ?> com estoque baixo.</span>
     <b>Ver</b>

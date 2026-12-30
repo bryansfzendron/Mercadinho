@@ -117,7 +117,7 @@ foreach ($pdvs as $p) {
         </ul>
         <?= mais_fim() ?>
     <?php endif; ?>
-    <p class="ajuda centro"><a href="/loja">Catálogo</a> · <a href="/vendas">Relatório de vendas</a></p>
+    <p class="ajuda centro"><a href="/catalogo">Catálogo</a> · <a href="/vendas">Relatório de vendas</a></p>
 </div>
 
 

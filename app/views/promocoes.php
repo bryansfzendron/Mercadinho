@@ -220,4 +220,4 @@ $linha_tp = static function (array $l, string $hoje, bool $extra = false): strin
         </ul>
     </div>
 <?php endif; ?>
-<script src="/assets/promocoes-vencidos.js?v=1" defer></script>
+<script src="/assets/promocoes-vencidos.js?v=2" defer></script>

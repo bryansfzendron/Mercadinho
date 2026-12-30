@@ -10,7 +10,7 @@ $flashes = flash_pegar();
 <?php $vitrine = str_starts_with($rota, '/empresa'); // quem compra: tema claro proprio ?>
 <?php $inicio = $usuario && $rota === '/';
       // As telas de gestao que ja usam o mesmo tema claro.
-      $gestao = $inicio || ($usuario && preg_match('#^/((produtos|notas)(/\d+)?|config(/.*)?)$#', $rota)); ?>
+      $gestao = $inicio || ($usuario && preg_match('#^/((produtos|notas)(/\d+)?|config(/.*)?|loja)$#', $rota)); ?>
 <meta name="theme-color" content="<?= $vitrine || $gestao ? '#fff8f0' : '#071c3d' ?>">
 <title><?= e($titulo) ?> · Alpha Market</title>
 <?php // O puxar-para-atualizar pede a sincronizacao por POST, e toda rota que
@@ -29,7 +29,7 @@ $flashes = flash_pegar();
 <link rel="stylesheet" href="/assets/app.css?v=85">
 <?php if ($vitrine || $gestao): ?><link rel="stylesheet" href="/assets/vitrine.css?v=2">
 <?php endif; ?>
-<?php if ($gestao): ?><link rel="stylesheet" href="/assets/gestao.css?v=4">
+<?php if ($gestao): ?><link rel="stylesheet" href="/assets/gestao.css?v=5">
 <?php endif; ?>
 </head>
 <body<?= $gestao ? ' class="vitrine gestao"' : ($vitrine ? ' class="vitrine"' : '') ?>>
@@ -111,7 +111,7 @@ $flashes = flash_pegar();
             <rect x="13" y="13" width="7" height="7" rx="1.5"/>
         </svg></span>Produtos
     </a>
-    <a href="/loja"      class="<?= in_array($rota, ['/loja', '/planograma', '/promocoes', '/margens', '/metas'], true) || str_starts_with($rota, '/planograma/') || str_starts_with($rota, '/vendas') || str_starts_with($rota, '/promocao/') || str_starts_with($rota, '/lojinha') ? 'ativo' : '' ?>">
+    <a href="/loja"      class="<?= in_array($rota, ['/loja', '/catalogo', '/sem-planograma', '/planograma', '/promocoes', '/margens', '/metas'], true) || str_starts_with($rota, '/planograma/') || str_starts_with($rota, '/vendas') || str_starts_with($rota, '/promocao/') || str_starts_with($rota, '/lojinha') ? 'ativo' : '' ?>">
         <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M6 8h12l-1 12a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1L6 8Z"/>
             <path d="M9 8V6a3 3 0 0 1 6 0v2"/>
@@ -121,8 +121,8 @@ $flashes = flash_pegar();
 <?php endif; ?>
 
 <?php // Na lojinha, quem compra nao tem login: o puxao so recarrega (estoque e conta). ?>
-<?php // A Inicio desenha o proprio #puxar, na linha da data. ?>
-<?php if (!$inicio && ($usuario || in_array($rota, ['/empresa', '/empresa/conta'], true))): ?>
+<?php // A Inicio e a Loja desenham o proprio #puxar, na linha do subtitulo. ?>
+<?php if (!$inicio && $rota !== '/loja' && ($usuario || in_array($rota, ['/empresa', '/empresa/conta'], true))): ?>
 <!-- puxar para baixo (puxar-atualizar.js) -->
 <?php $su = $usuario ? sync_ultimo_texto(sync_ultimo()) : ''; ?>
 <div id="puxar" aria-live="polite">
