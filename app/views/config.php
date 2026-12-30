@@ -72,14 +72,14 @@ $itens = [
 
 <section class="cartao" data-sync>
     <h2>Última sincronização</h2>
-    <p class="cf-grande" data-sync-quando><?= $ultimo ? e(data_fmt($ultimo, true)) : 'Nunca' ?></p>
-    <p class="gs-sub"><?= $n0(array_sum(array_column($loja, 'itens'))) ?> itens em <?= count($loja) ?> <?= count($loja) === 1 ? 'ponto de venda' : 'pontos de venda' ?> · hoje: <?= $n0($hoje['vendas']) ?> <?= $hoje['vendas'] === 1 ? 'venda' : 'vendas' ?>, <?= moeda($hoje['receita']) ?></p>
+    <p class="cf-grande" data-renovar="quando"><?= $ultimo ? e(data_fmt($ultimo, true)) : 'Nunca' ?></p>
+    <p class="gs-sub" data-renovar="resumo"><?= $n0(array_sum(array_column($loja, 'itens'))) ?> itens em <?= count($loja) ?> <?= count($loja) === 1 ? 'ponto de venda' : 'pontos de venda' ?> · hoje: <?= $n0($hoje['vendas']) ?> <?= $hoje['vendas'] === 1 ? 'venda' : 'vendas' ?>, <?= moeda($hoje['receita']) ?></p>
     <button type="button" class="botao" data-sincronizar>Sincronizar agora</button>
     <div data-sync-andando hidden><div class="progresso-barra indeterminada"><span style="width:100%"></span></div></div>
     <p class="cf-resultado" data-sync-resultado role="status"></p>
 </section>
 
-<section class="cartao cf-situacao cf-<?= $situacao['nivel'] ?>">
+<section class="cartao cf-situacao cf-<?= $situacao['nivel'] ?>" data-renovar="situacao">
     <h2><?= e($situacao['titulo']) ?></h2>
     <p><?= e($situacao['texto']) ?></p>
     <?php if ($situacao['passos']): ?>
@@ -96,10 +96,10 @@ $itens = [
     <?php endif; ?>
 </section>
 
-<section class="cartao">
+<section class="cartao" data-renovar="como">
     <h2>Como funciona</h2>
-    <p class="gs-sub">A automática busca vendas a cada <?= (int) $ritmo['vendas'] ?> minutos e preços e estoque a cada <?= (int) $ritmo['preços e estoque'] ?>.
-        <?= $sozinho ? 'Na sua conta ela roda mesmo com o app fechado.'
+    <p class="gs-sub"><?= $situacao['passos'] ? 'Com o agendamento ligado, a' : 'A' ?> automática busca vendas a cada <?= (int) $ritmo['vendas'] ?> minutos e preços e estoque a cada <?= (int) $ritmo['preços e estoque'] ?>.
+        <?= $sozinho ? ($situacao['nivel'] === 'ok' ? 'Na sua conta ela roda mesmo com o app fechado.' : '')
             : 'Como a senha do TouchPay só fica no aparelho, ela segue por cerca de uma hora depois que você fecha o app e volta quando você abre.' ?>
         Puxar qualquer tela para baixo também sincroniza.</p>
     <dl class="gs-conta">

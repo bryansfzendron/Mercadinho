@@ -65,8 +65,10 @@
     /* ---------------- campos ---------------- */
 
     /** Dinheiro e percentual: os digitos entram pela direita, "1234" vira "12,34". */
-    todos('[data-mascara]').forEach((c) => c.addEventListener('input', () => {
-        const d = c.value.replace(/\D/g, '').replace(/^0+(?=\d{3})/, '').slice(0, 11);
+    todos('[data-mascara]').forEach((c) => c.addEventListener('input', (ev) => {
+        let d = c.value.replace(/\D/g, '').replace(/^0+(?=\d{3})/, '').slice(0, 11);
+        // Apagando, zero vira vazio: sem isto o campo parava em 0,00, que e outro valor.
+        if (/^delete/.test(ev.inputType || '') && Number(d) === 0) d = '';
         c.value = d === '' ? '' : (Number(d) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
         c.setSelectionRange(c.value.length, c.value.length);
     }));
@@ -210,14 +212,27 @@
     }
 
     /* ---------------- copiar ---------------- */
-    todos('[data-copiar]').forEach((b) => b.addEventListener('click', async () => {
+    area.addEventListener('click', async (ev) => {
+        const b = ev.target.closest('[data-copiar]');
+        if (!b) return;
         const texto = b.textContent;
         try { await navigator.clipboard.writeText(b.dataset.copiar); b.textContent = 'Copiado'; }
         catch (e) { b.textContent = 'Não copiou'; }
         setTimeout(() => { b.textContent = texto; }, 2000);
-    }));
+    });
 
     /* ---------------- sincronizar agora ---------------- */
+
+    /** Troca o estado da tela pelo do servidor: o resultado nunca contradiz o cartao de baixo. */
+    async function renovar() {
+        const r = await fetch(location.href);
+        const nova = new DOMParser().parseFromString(await r.text(), 'text/html');
+        todos('[data-renovar]').forEach((velho) => {
+            const novo = nova.querySelector('[data-renovar="' + velho.dataset.renovar + '"]');
+            if (novo) velho.replaceWith(novo);
+        });
+    }
+
     const sinc = area.querySelector('[data-sincronizar]');
     if (sinc) sinc.addEventListener('click', async () => {
         const andando = area.querySelector('[data-sync-andando]');
@@ -237,6 +252,7 @@
                     body: '{}',
                 });
                 d = await global.Resposta.ler(r);
+                if (!d.fontes) throw Object.assign(new Error(d.erro || ''), { http: r.status });
                 if (!d.parcial) break;
             }
             const erros = ['loja', 'vendas'].filter((f) => !d.fontes[f].ok);
@@ -249,10 +265,11 @@
                 fim.textContent = d.parcial ? 'Boa parte já chegou. Toque de novo para buscar o resto.'
                     : 'Pronto: ' + n(e.loja && e.loja.itens) + ' itens de preço e estoque e ' + n(e.vendas && e.vendas.itens) + ' vendas conferidos.';
                 fim.classList.add('cf-deu');
-                area.querySelector('[data-sync-quando]').textContent = 'Agora há pouco';
             }
+            await renovar().catch(() => {}); // sem o estado novo, o resultado acima ja basta
         } catch (e) {
-            fim.textContent = e && e.http ? 'O servidor não respondeu direito. Tente de novo em um minuto.' : 'Sem conexão. Confira a internet e tente de novo.';
+            fim.textContent = e && (e.http === 401 || e.http === 419) ? 'Sua sessão terminou. Recarregue a página e entre de novo.'
+                : e && e.http ? 'O servidor não respondeu direito. Tente de novo em um minuto.' : 'Sem conexão. Confira a internet e tente de novo.';
             fim.classList.add('cf-falhou');
         }
         andando.hidden = true;

@@ -41,21 +41,23 @@
             ativar.hidden = true; desativar.hidden = true;
             return;
         }
-        testar.disabled = !sub;
-        marcarEste(sub);
-        ativar.hidden = !!sub;
-        desativar.hidden = !sub;
-        estado.textContent = sub ? 'Este aparelho está recebendo os avisos.' : 'Este aparelho ainda não recebe avisos. Ative para poder testar.';
+        // Removido da lista, o navegador ainda guarda a inscricao: quem manda e a lista.
+        const recebe = await marcarEste(sub);
+        testar.disabled = !recebe;
+        ativar.hidden = recebe;
+        desativar.hidden = !recebe;
+        estado.textContent = recebe ? 'Este aparelho está recebendo os avisos.' : 'Este aparelho ainda não recebe avisos. Ative para poder testar.';
     }
 
-    /** Diz qual linha da lista e este aparelho: o banco guarda o SHA-256 do endereco. */
+    /** Marca qual linha da lista e este aparelho (o banco guarda o SHA-256 do endereco) e diz se achou. */
     async function marcarEste(sub) {
         document.querySelectorAll('[data-este]').forEach(function (x) { x.hidden = true; });
-        if (!sub || !crypto.subtle) return;
+        if (!sub) return false;
         const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sub.endpoint));
         const hex = Array.from(new Uint8Array(h)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
         const linha = document.querySelector('[data-aparelho="' + hex + '"] [data-este]');
         if (linha) linha.hidden = false;
+        return !!linha;
     }
 
     ativar.addEventListener('click', async function () {
