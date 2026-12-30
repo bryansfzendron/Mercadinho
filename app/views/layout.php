@@ -102,15 +102,16 @@ $flashes = flash_pegar();
 </nav>
 <?php endif; ?>
 
-<?php if ($usuario): ?>
+<?php // Na lojinha, quem compra nao tem login: o puxao so recarrega (estoque e conta). ?>
+<?php if ($usuario || in_array($rota, ['/empresa', '/empresa/conta'], true)): ?>
 <!-- puxar para baixo (puxar-atualizar.js) -->
-<?php $su = sync_ultimo_texto(sync_ultimo()); ?>
+<?php $su = $usuario ? sync_ultimo_texto(sync_ultimo()) : ''; ?>
 <div id="puxar" aria-live="polite">
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"
          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>
     </svg>
-    <span>Puxe para sincronizar</span>
+    <span>Puxe para <?= $usuario ? 'sincronizar' : 'atualizar' ?></span>
     <?php if ($su): ?><small><?= e($su) ?></small><?php endif; ?>
 </div>
 <?php endif; ?>
@@ -123,7 +124,7 @@ $flashes = flash_pegar();
 <script src="/assets/filtro-direto.js?v=1" defer></script>
 <?php // inicio.js so faz algo onde existe o cartao de vendas; nas outras telas sai fora. ?>
 <script src="/assets/inicio.js?v=4" defer></script>
-<script src="/assets/puxar-atualizar.js?v=6" defer></script>
+<script src="/assets/puxar-atualizar.js?v=7" defer></script>
 <script>
 // O trilho de abas rola para o lado quando nao cabe; a aba ativa tem de
 // aparecer sem a pessoa ir procurar. Mexe so no trilho, nunca na pagina.

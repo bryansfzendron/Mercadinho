@@ -104,6 +104,12 @@
          * Falhando a rede, avisa e recolhe, como no Financas.
          */
         async atualizar() {
+            if (!csrf()) {
+                // Lojinha, sem login: so recarrega. O pedido e para cair no "Sem conexão"
+                // em vez de trocar o catalogo pela pagina de erro do navegador.
+                await fetch('/assets/favicon.png', { cache: 'no-store' });
+                return;
+            }
             if (await pedirColeta()) {
                 await esperarColeta(Date.now() + ESPERA_MAXIMA);
             }
@@ -122,6 +128,7 @@
         if (!ind) return;
 
         let y0 = null, dist = 0, ocupado = false;
+        const sinc = !!csrf();
 
         const pos = (d, transicao) => {
             ind.style.transition = transicao ? 'transform .25s, opacity .25s' : 'none';
@@ -135,7 +142,7 @@
             ocupado = true;
             ind.classList.add('girando');
             pos(LIMIAR, true);
-            txt.textContent = 'Sincronizando…';
+            txt.textContent = sinc ? 'Sincronizando…' : 'Atualizando…';
             try {
                 await api.atualizar();
                 txt.textContent = 'Atualizado';
@@ -160,7 +167,7 @@
             pos(dist, false);
             const pronto = dist >= LIMIAR;
             ind.classList.toggle('pronto', pronto);
-            txt.textContent = pronto ? 'Solte para sincronizar' : 'Puxe para sincronizar';
+            txt.textContent = (pronto ? 'Solte' : 'Puxe') + (sinc ? ' para sincronizar' : ' para atualizar');
         }, { passive: true });
 
         addEventListener('touchend', () => {
