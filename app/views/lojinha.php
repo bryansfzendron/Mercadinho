@@ -53,7 +53,7 @@ $primeiro_nome = isset($cliente) ? explode(' ', trim($cliente['nome']))[0] : '';
             <li data-eans="<?= e((string) $i['eans']) ?>"><div class="linha-cartao lj-item">
                 <?php if ($i['imagem']): ?><img src="<?= e($i['imagem']) ?>" alt="" loading="lazy"><?php endif; ?>
                 <span class="lj-nome"><span class="forte"><?= e($i['descricao']) ?></span>
-                    <span class="ajuda"><?= moeda($i['preco']) ?></span></span>
+                    <span class="ajuda"><?= moeda($i['preco']) ?> · <?= $i['estoque'] > 0 ? (int) $i['estoque'] . ' em estoque' : 'sem estoque' ?></span></span>
                 <span class="lj-qtd lj-zero">
                     <button type="button" class="lj-menos" aria-label="Tirar um">−</button>
                     <span class="lj-n">0</span>

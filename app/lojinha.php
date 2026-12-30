@@ -406,7 +406,7 @@ function rota_lojinha(string $rota, string $m): void
         ver('lojinha', [
             'tela'    => 'catalogo',
             'cliente' => $c,
-            'itens'   => q('SELECT l.id, l.descricao, l.imagem, l.preco, ' . LOJINHA_EANS . '
+            'itens'   => q('SELECT l.id, l.descricao, l.imagem, l.preco, l.estoque, ' . LOJINHA_EANS . '
                             FROM lojinha_itens l WHERE l.ativo = 1 ORDER BY l.descricao'),
             'devendo' => (float) qv("SELECT COALESCE(SUM(total),0) FROM lojinha_pedidos WHERE cliente_id = ? AND status = 'aberto'", [$cid]),
         ], 'Lojinha');
