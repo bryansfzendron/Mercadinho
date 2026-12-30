@@ -16,6 +16,7 @@ require APP . '/mercado.php';
 require APP . '/touchpay.php';
 require APP . '/planograma.php';
 require APP . '/loja.php';
+require APP . '/produtos.php';
 
 // O caminho de erro do callback marca o progresso da importacao, que fala com
 // o banco. Aqui so interessa a normalizacao, entao o placar vira um registro.
@@ -288,6 +289,33 @@ checar('faixa vazia nao aparece',
     array_column(loja_faixas_validade([['validade' => '2026-10-05']], $hoje), 'chave'), ['semana']);
 checar('lista vazia, nenhuma faixa', loja_faixas_validade([], $hoje), []);
 checar('a urgente leva a cor do selo', $faixas[1]['classe'], 'vencendo');
+
+// ---- Catalogo: um card por produto ----
+$linha = static fn (int $id, int $pdv, float $estoque, ?float $preco, array $mais = []): array => $mais + [
+    'id' => $id, 'produto_id' => 7, 'externo_produto_id' => 100, 'ean' => '789', 'descricao' => 'AGUA 1,5L', 'categoria' => 'BEBIDAS',
+    'preco_venda' => $preco, 'estoque' => $estoque, 'reservado' => 0, 'imagem' => null, 'validade' => null, 'pdv_id' => $pdv, 'pdv' => 'PDV ' . $pdv];
+$linhas = [
+    $linha(1, 3, 0, 4.0, ['validade' => '2026-01-01']),
+    $linha(2, 5, 9, 5.0, ['validade' => '2026-12-01']),
+    $linha(3, 3, 2, null, ['externo_produto_id' => 200, 'ean' => null, 'produto_id' => null, 'descricao' => 'BALA', 'categoria' => null]),
+];
+$c = catalogo_agrupar($linhas, [2], ['3-100' => 4, '5-100' => 1], [7 => 3.0]);
+checar('catalogo: linhas do mesmo codigo viram um card', array_keys($c), ['e789', 'x200']);
+checar('catalogo: soma estoque e vendas dos PDVs', [$c['e789']['estoque'], (float) $c['e789']['vendeu']], [9.0, 5.0]);
+checar('catalogo: mostra o menor preco e avisa', [$c['e789']['preco'], $c['e789']['divergente']], [4.0, true]);
+checar('catalogo: estoque baixo vem da regra do banco', array_column($c['e789']['pdvs'], 'baixo'), [false, true]);
+checar('catalogo: diverge do que as notas dizem', [$c['e789']['diverge'], $c['x200']['diverge']], [true, false]);
+checar('catalogo: validade do que esta na prateleira vence a do zerado', $c['e789']['validade']['data'], '2026-12-01');
+checar('catalogo: diz o PDV do vencimento, se for um so', [$c['e789']['validade']['pdv'],
+    catalogo_agrupar([$linha(1, 3, 1, 4.0, ['validade' => '2026-12-01']), $linhas[1]], [], [], [])['e789']['validade']['pdv']], ['PDV 5', null]);
+checar('catalogo: sem preco e nulo, nao zero', $c['x200']['preco'], null);
+$c = catalogo_agrupar($linhas, [], [], [7 => 3.0], 3);
+checar('catalogo: com PDV, so ele, sem divergencia de estoque',
+    [count($c['e789']['pdvs']), $c['e789']['sem'], $c['e789']['divergente'], $c['e789']['diverge']], [1, true, true, false]);
+$c = catalogo_agrupar($linhas, [], ['3-200' => 9], []);
+checar('catalogo: sem preco vai para o fim nas duas ordens',
+    [array_keys(catalogo_ordenar($c, 'preco')), array_keys(catalogo_ordenar($c, 'preco_desc'))], [['e789', 'x200'], ['e789', 'x200']]);
+checar('catalogo: mais vendidos primeiro', array_keys(catalogo_ordenar($c, 'vendidos')), ['x200', 'e789']);
 
 printf("\n%d passaram, %d falharam\n", $ok, $falhou);
 exit($falhou > 0 ? 1 : 0);

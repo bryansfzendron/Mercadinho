@@ -663,7 +663,7 @@ function loja_por_ean(?string $ean_bruto, ?int $produto_id = null): array
     return q(
         'SELECT li.preco_venda, li.estoque, li.reservado, li.custo_medio, li.descricao,
                 li.unidade, li.atualizado_em, li.pdv_id, li.externo_produto_id, li.ean, li.codigo,
-                li.minimo, li.categoria, li.imagem,
+                li.minimo, li.categoria, li.imagem, li.validade,
                 p.nome AS pdv, p.externo_id AS pdv_externo
            FROM loja_itens li
            JOIN loja_pdvs p ON p.id = li.pdv_id
@@ -1232,4 +1232,131 @@ function sem_planograma_repor(array $u, int $pdv_id, string $codigo, float $prec
     $m = repor_dados_salvar($plano, $item);
     $r = planograma_salvar($u, $pdv_id, $m['dados']);
     return ['ok' => !empty($r['ok']), 'msg' => !empty($r['ok']) ? 'Reposto no planograma.' : 'O TouchPay não aceitou.'];
+}
+
+// ---------------------------------------------------------------------
+// A tela Catalogo: um card por produto, com a prateleira de cada PDV
+// ---------------------------------------------------------------------
+
+/** Os filtros de estoque do Catalogo: chave na URL => rotulo. */
+function catalogo_estoques(): array
+{
+    return ['com' => 'Com estoque', 'sem' => 'Sem estoque', 'baixo' => 'Estoque baixo', 'diverge' => 'Divergência'];
+}
+
+/** As ordens do Catalogo: chave na URL => rotulo. */
+function catalogo_ordens(): array
+{
+    return [
+        'nome'         => 'nome',
+        'vendidos'     => 'mais vendidos em 30 dias',
+        'preco'        => 'menor preço',
+        'preco_desc'   => 'maior preço',
+        'estoque'      => 'menor estoque',
+        'estoque_desc' => 'maior estoque',
+        'categoria'    => 'categoria',
+        'validade'     => 'vencimento',
+    ];
+}
+
+/** O que faz de duas linhas o mesmo produto: o codigo de barras; sem ele, o id do TouchPay. */
+function catalogo_chave(array $linha): string
+{
+    return (string) $linha['ean'] !== '' ? 'e' . $linha['ean'] : 'x' . $linha['externo_produto_id'];
+}
+
+/**
+ * Junta as linhas produto x PDV num card por produto. Funcao pura.
+ *
+ * Com um PDV escolhido, estoque, preco e validade sao os dele; so o preco
+ * divergente continua olhando todos. O estoque que deveria existir vem das
+ * notas e vendas da empresa inteira, entao so se compara com "todos".
+ *
+ * @param array      $linhas   de loja_listar(), sem limite
+ * @param array<int> $baixo    ids das linhas que o filtro "Estoque baixo" pega
+ * @param array      $vendidos "pdv-produto externo" => unidades
+ * @param array      $saldo    produto_id => quanto deveria haver, de produtos_saldo_notas()
+ */
+function catalogo_agrupar(array $linhas, array $baixo, array $vendidos, array $saldo, int $pdv_id = 0): array
+{
+    $baixo  = array_flip(array_map('intval', $baixo));
+    $grupos = [];
+    foreach ($linhas as $l) {
+        $grupos[catalogo_chave($l)][] = $l;
+    }
+
+    $saida = [];
+    foreach ($grupos as $chave => $todas) {
+        $vistas = $pdv_id > 0
+            ? array_values(array_filter($todas, static fn (array $l): bool => (int) $l['pdv_id'] === $pdv_id)) : $todas;
+        if (!$vistas) {
+            continue;
+        }
+        $precos = static fn (array $ls): array => array_values(array_unique(array_map(static fn ($v): string => number_format((float) $v, 2, '.', ''),
+            array_filter(array_column($ls, 'preco_venda'), static fn ($v): bool => (float) $v > 0))));
+
+        // Dois cadastros do mesmo codigo no mesmo PDV somam numa linha so.
+        $pdvs = [];
+        $vendeu = 0.0;
+        $validade = null;
+        foreach ($vistas as $l) {
+            $p = &$pdvs[(int) $l['pdv_id']];
+            $p ??= ['nome' => (string) $l['pdv'], 'estoque' => 0.0, 'reservado' => 0.0, 'baixo' => false];
+            $p['estoque']   += (float) $l['estoque'];
+            $p['reservado'] += (float) $l['reservado'];
+            $p['baixo']      = $p['baixo'] || isset($baixo[(int) $l['id']]);
+            unset($p);
+            $vendeu += $vendidos[$l['pdv_id'] . '-' . $l['externo_produto_id']] ?? 0;
+            // Vencido com estoque zero e lote que ja saiu: perde para o que esta na prateleira.
+            if ($l['validade']) {
+                $v = ['data' => (string) $l['validade'], 'pdv' => (string) $l['pdv'], 'tem' => (float) $l['estoque'] > 0];
+                $ordem = $validade === null ? -1 : [!$v['tem'], $v['data']] <=> [!$validade['tem'], $validade['data']];
+                if ($ordem < 0) {
+                    $validade = $v;
+                } elseif ($ordem === 0 && $validade['pdv'] !== $v['pdv']) {
+                    $validade['pdv'] = null; // a mesma data em mais de um PDV
+                }
+            }
+        }
+        uasort($pdvs, static fn (array $a, array $b): int => pdv_curto($a['nome']) <=> pdv_curto($b['nome']));
+        $produto_id = (int) (current(array_filter(array_column($todas, 'produto_id'))) ?: 0);
+        $estoque    = array_sum(array_column($pdvs, 'estoque'));
+        $deveria    = $pdv_id === 0 ? ($saldo[$produto_id] ?? null) : null;
+        $saida[$chave] = [
+            'externo'    => (int) $vistas[0]['externo_produto_id'],
+            'nome'       => nome_exibir((string) $vistas[0]['descricao']),
+            'categoria'  => (string) (current(array_filter(array_column($todas, 'categoria'))) ?: ''),
+            'imagem'     => current(array_filter(array_column($todas, 'imagem'))) ?: null,
+            'pdvs'       => array_values($pdvs),
+            'estoque'    => $estoque,
+            'preco'      => $precos($vistas) ? (float) min($precos($vistas)) : null,
+            'divergente' => count($precos($todas)) > 1,
+            'validade'   => $validade,
+            'vendeu'     => $vendeu,
+            'deveria'    => $deveria,
+            'com'        => $estoque > 0,
+            'sem'        => $estoque <= 0,
+            'baixo'      => in_array(true, array_column($pdvs, 'baixo'), true),
+            'diverge'    => $deveria !== null && abs($deveria - $estoque) > 0.0009,
+        ];
+    }
+    return $saida;
+}
+
+/** Ordena os cards; quem nao tem o valor vai para o fim. Funcao pura. */
+function catalogo_ordenar(array $lista, string $ordem): array
+{
+    $nome  = static fn (array $p): string => normalizar_texto($p['nome']);
+    $valor = [
+        'vendidos'     => static fn (array $p): array => [-$p['vendeu'], $nome($p)],
+        'preco'        => static fn (array $p): array => [$p['preco'] === null, $p['preco'], $nome($p)],
+        'preco_desc'   => static fn (array $p): array => [$p['preco'] === null, -$p['preco'], $nome($p)],
+        'estoque'      => static fn (array $p): array => [$p['estoque'], $nome($p)],
+        'estoque_desc' => static fn (array $p): array => [-$p['estoque'], $nome($p)],
+        'categoria'    => static fn (array $p): array => [$p['categoria'] === '', normalizar_texto($p['categoria']), $nome($p)],
+        'validade'     => static fn (array $p): array => [!($p['validade']['tem'] ?? false), $p['validade']['data'] ?? '9999', $nome($p)],
+    ][$ordem] ?? static fn (array $p): array => [$nome($p)];
+    $chaves = array_map($valor, $lista);
+    uksort($lista, static fn ($a, $b): int => $chaves[$a] <=> $chaves[$b]);
+    return $lista;
 }

@@ -6,6 +6,7 @@
  * @var array $produto @var string $nome @var array $historico @var array $stats
  * @var array $loja    uma linha por PDV, de loja_por_ean()
  * @var array $vendas  de produto_vendas() @var ?string $desde a primeira compra
+ * @var array $volta   [endereco, nome] da lista de onde se veio
  */
 
 // Maior preco de venda entre os pontos de venda que tem o produto no
@@ -39,7 +40,7 @@ foreach ($historico as $h) {
 }
 ?>
 <div class="pr pr-ficha" data-ficha>
-<a class="voltar" href="/produtos" data-voltar>← Produtos</a>
+<a class="voltar" href="<?= $volta[0] ?>" data-voltar>← <?= $volta[1] ?></a>
 
 <header class="pr-cabeca">
     <?= produto_miniatura($nome, $imagem) ?>
@@ -146,6 +147,9 @@ foreach ($historico as $h) {
                         <span class="gs-sub" data-aviso role="status"></span>
                     </form>
                 <?php elseif ($m > 0): ?><p class="gs-sub">Estoque mínimo: <?= qtd_fmt($m) ?></p><?php endif; ?>
+                <?php // No Catalogo a validade leva a promocao, como a lista por vencimento sempre fez.
+                $val = validade_estado($volta[0] === '/catalogo' && $e > 0 ? $l['validade'] : null); ?>
+                <?php if ($val['texto']): ?><p class="gs-sub"><span class="ct-<?= $val['classe'] ?: 'normal' ?>"><?= e(ucfirst($val['texto'])) ?></span><?php if ($val['dias'] <= 60): ?> · <a href="<?= e((string) promocao_url((int) $l['pdv_id'], (int) $l['externo_produto_id'])) ?>"><?= $val['dias'] < 0 ? 'O que fazer' : 'Ver promoção' ?></a><?php endif; ?></p><?php endif; ?>
                 <p class="gs-sub">Atualizado em <?= data_fmt($l['atualizado_em'], true) ?></p>
             </li>
         <?php endforeach; ?>
@@ -153,6 +157,9 @@ foreach ($historico as $h) {
 </section>
 <?php endif; ?>
 
+<?php if (!$historico): ?>
+<p class="gs-alerta"><?= icone('nota') ?><span>Nenhuma nota de compra com este produto. Por isso não há custo, margem nem conferência de estoque.</span></p>
+<?php else: ?>
 <section class="cartao">
     <h2>Entradas e saídas</h2>
     <p class="gs-sub">Desde a primeira compra, em <?= data_fmt($desde) ?></p>
@@ -203,10 +210,11 @@ foreach ($historico as $h) {
         </p>
     <?php endif; ?>
 </section>
+<?php endif; ?>
 
 <section class="cartao">
     <h2>Vendas recentes</h2>
-    <?php if (!$vendas['linhas']): ?><p class="gs-sub">Nenhuma venda registrada desde a primeira compra.</p><?php else: ?>
+    <?php if (!$vendas['linhas']): ?><p class="gs-sub">Nenhuma venda registrada <?= $historico ? 'desde a primeira compra' : 'nos últimos 30 dias' ?>.</p><?php else: ?>
     <ul class="pr-mov">
         <?php foreach ($vendas['linhas'] as $v): ?>
             <li><div><span><b><?= data_fmt($v['data_hora'], true) ?></b></span><b><?= moeda($v['valor_total']) ?></b>
@@ -233,5 +241,5 @@ foreach ($historico as $h) {
     <?php endif; ?>
 </section>
 </div>
-<script src="/assets/lista.js?v=1" defer></script>
+<script src="/assets/lista.js?v=2" defer></script>
 <script src="/assets/produtos.js?v=2" defer></script>

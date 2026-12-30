@@ -1,193 +1,126 @@
 <?php
 /**
- * @var array  $itens
- * @var array  $totais
- * @var array  $pdvs
- * @var string $busca
- * @var int    $pdv_id
- * @var string $ordem
- * @var string $estoque
+ * O Catalogo: o que ha na prateleira, onde, e o que zerou ou nao bate. Um card
+ * por produto; linha e produto x PDV, e so o resumo do topo conta linhas.
+ *
+ * O endereco guarda tudo (busca, filtros, ordem e quantos estao a vista):
+ * voltar da ficha devolve a mesma lista na mesma posicao. A busca troca so o
+ * [data-resultado] enquanto se digita (assets/lista.js).
+ *
+ * @var array  $produtos   os que estao a vista, de catalogo_agrupar()
+ * @var int    $achou      quantos a busca e os filtros acharam
+ * @var array  $contagem   filtro de estoque => quantos produtos
+ * @var array  $totais     de loja_totais(), do PDV escolhido ou de todos
+ * @var array  $pdvs @var int $pdv_id @var string $busca @var string $ordem @var string $estoque
+ * @var array  $categorias @var string $categoria @var ?array $sync
  */
-$ordens = [
-    'nome'         => 'nome',
-    'preco'        => 'menor preço',
-    'preco_desc'   => 'maior preço',
-    'estoque'      => 'menor estoque',
-    'estoque_desc' => 'maior estoque',
-    'categoria'    => 'categoria',
-    'validade'     => 'vencimento',
-];
+$milhar = static fn ($n): string => number_format((float) $n, 0, ',', '.');
+$atuais = ['q' => $busca, 'estoque' => $estoque, 'pdv' => $pdv_id ?: '', 'cat' => $categoria, 'ordem' => $ordem === 'nome' ? '' : $ordem];
+$link = static fn (array $troca): string => '/catalogo?' . http_build_query(array_filter($troca + $atuais, static fn ($v): bool => $v !== ''));
+$ocultos = static function (array $menos) use ($atuais): string {
+    $html = '';
+    foreach (array_diff_key($atuais, array_flip($menos)) as $k => $v) {
+        $html .= $v === '' ? '' : '<input type="hidden" name="' . $k . '" value="' . e((string) $v) . '">';
+    }
+    return $html;
+};
+$opcoes_pdv = ['0' => 'Todos os PDVs'];
+foreach ($pdvs as $p) {
+    $opcoes_pdv[(string) (int) $p['id']] = pdv_curto((string) $p['nome']);
+}
+$opcoes_cat = ['' => 'Todas as categorias'];
+foreach ($categorias as $c) {
+    $opcoes_cat[$c] = nome_exibir($c);
+}
+$criterio = [
+    'com'     => $pdv_id > 0 ? '' : 'Tem estoque em pelo menos um PDV.',
+    'sem'     => $pdv_id > 0 ? '' : 'Zerado em todos os PDVs. Para ver o que falta em um deles, escolha o PDV.',
+    'baixo'   => 'Tem estoque, mas no mínimo cadastrado no TouchPay ou abaixo dele, e vendeu nos últimos 7 dias.',
+    'diverge' => 'O estoque do TouchPay não bate com o que entrou nas notas menos o que foi vendido.',
+][$estoque] ?? '';
+$filtrado = $busca !== '' || $estoque !== '' || $pdv_id > 0 || $categoria !== '';
 ?>
-<?= titulo_loja() ?>
-<?= abas_loja('/catalogo') ?>
+<div class="pr gs ct" data-lista>
+<a class="voltar" href="/loja">← Loja</a>
+<div class="gs-ola">
+    <h1>Catálogo</h1>
+    <p>O que está na prateleira dos mercadinhos<br><?= puxar_linha($sync) ?></p>
+</div>
+<?= conta_aviso_loja() ?>
 
 <?php if (!$pdvs): ?>
-    <p class="vazio">
-        Nenhum ponto de venda sincronizado ainda.<br>
-        Arraste a tela para baixo para buscar preços e estoque.
-    </p>
+    <div class="cartao gs-vazio"><?= icone('caixa') ?><b>Nenhum ponto de venda ainda</b><span>Arraste a tela para baixo para buscar preços e estoque.</span></div>
 <?php else: ?>
+<section class="gs-venda" aria-label="Resumo">
+    <p class="gs-rotulo">Na prateleira<?= $pdv_id > 0 ? ' em ' . e($opcoes_pdv[(string) $pdv_id]) : '' ?> · a preço de venda</p>
+    <p class="gs-valor"><?= moeda($totais['valor_venda']) ?></p>
+    <p class="ct-linhas"><?= $milhar($totais['com_estoque']) ?> <?= $pdv_id > 0 ? 'produtos' : 'linhas' ?> com estoque · <?= $milhar($totais['sem_estoque']) ?> sem estoque<?= $pdv_id > 0 ? '' : '<small>Cada linha é um produto em um PDV</small>' ?></p>
+</section>
 
-<div class="cartao">
-    <?= cartao_cabeca('caixa', 'Catálogo da loja',
-        number_format((int) $totais['itens'], 0, ',', '.') . ' itens · '
-        . number_format((int) $totais['com_estoque'], 0, ',', '.') . ' com estoque', '', true) ?>
-    <div class="destaque">
-        <strong><?= moeda($totais['valor_venda']) ?></strong>
-        <span>na prateleira, a preço de venda</span>
-    </div>
-</div>
+<form method="get" action="/catalogo" class="pr-busca" role="search" data-ao-vivo>
+    <?= $ocultos(['q']) ?>
+    <label class="vf-busca"><?= icone('busca') ?><input type="search" name="q" value="<?= e($busca) ?>" placeholder="Buscar nome, código ou categoria..."
+        aria-label="Buscar nome, código ou categoria" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false">
+        <button type="button" class="ct-limpar" data-limpar aria-label="Limpar busca" <?= $busca === '' ? 'hidden' : '' ?>>×</button></label>
+</form>
 
-<?php
-// Os atalhos levam os outros filtros junto, senao trocar de estoque perde a
-// busca e o PDV escolhidos.
-$base = ['q' => $busca, 'pdv' => $pdv_id, 'ordem' => $ordem];
-$estoques = ['' => 'Todos', 'com' => 'Com estoque', 'sem' => 'Sem estoque', 'baixo' => 'Estoque baixo'];
-$nome_pdv = 'todos';
-foreach ($pdvs as $p) {
-    if ($pdv_id === (int) $p['id']) {
-        $nome_pdv = $p['nome'];
-    }
-}
-?>
-<div class="cartao filtros-cartao">
-    <div class="chips vf-periodos">
-        <?php foreach ($estoques as $chave => $rotulo): ?>
-            <a class="chip <?= $estoque === $chave ? 'ativo' : '' ?>"
-               href="/catalogo?<?= e(http_build_query($base + ['estoque' => $chave])) ?>"><?= e($rotulo) ?></a>
-        <?php endforeach; ?>
-    </div>
-
-    <form method="get" action="/catalogo">
-        <input type="hidden" name="estoque" value="<?= e($estoque) ?>">
-        <div class="vf-linha">
-            <?= campo_escolha('lista', 'ordem', $ordens, (string) $ordem, 'Ordenar por', 'Ordem: ' . ($ordens[$ordem] ?? 'nome')) ?>
-            <?= gaveta_inicio('filtros', filtros_rotulo($pdv_id > 0 ? 1 : 0)) ?>
-                <label class="col-cheia">Ponto de venda
-                    <select name="pdv" onchange="this.form.submit()">
-                        <option value="0">todos</option>
-                        <?php foreach ($pdvs as $p): ?>
-                            <option value="<?= (int) $p['id'] ?>" <?= $pdv_id === (int) $p['id'] ? 'selected' : '' ?>><?= e($p['nome']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </label>
-            <?= gaveta_fim() ?>
-        </div>
-        <?= filtro_busca('q', $busca, 'Nome, código ou categoria') ?>
-    </form>
-</div>
-
-<?php if (!$itens): ?>
-    <p class="vazio">
-        <?php if ($busca !== ''): ?>
-            Nada encontrado para essa busca.
-        <?php elseif ($ordem === 'validade'): ?>
-            Nenhum item com validade cadastrada neste filtro.<br>
-            A validade se cadastra na aba <a href="/planograma">Repor</a>.
-        <?php elseif ($estoque === 'sem'): ?>
-            Nenhum item zerado neste filtro. A prateleira está inteira.
-        <?php else: ?>
-            Nenhum item neste filtro.
-        <?php endif; ?>
-    </p>
-<?php else: ?>
-    <?php if (count($itens) >= 400): ?>
-        <p class="ajuda">Mostrando os primeiros 400. Use a busca para afinar.</p>
-    <?php endif; ?>
-    <?php if ($ordem === 'validade'): ?>
-        <p class="ajuda">
-            Só os itens com validade cadastrada, do que vence primeiro para o que vence depois.
-            <?php if ($estoque === ''): ?>
-                <a href="/catalogo?<?= e(http_build_query($base + ['estoque' => 'com'])) ?>">Só o que tem estoque</a>
-                tira o que já saiu da prateleira.
-            <?php endif; ?>
-        </p>
-    <?php endif; ?>
-    <?php
-    // Por vencimento, a lista vem cortada em faixas — esta semana, este mes,
-    // os proximos meses —, que e a pergunta de quem abre essa ordem. Nas
-    // outras ordens e uma lista so, sem titulo.
-    $grupos = $ordem === 'validade'
-        ? loja_faixas_validade($itens)
-        : [['rotulo' => null, 'classe' => '', 'itens' => $itens]];
-    ?>
-    <?php // Poucos a vista e o "Ver todos" logo abaixo deles. Por vencimento
-          // a conta corre pelas faixas: a faixa que fica toda escondida
-          // esconde o titulo junto. ?>
-    <?php $recolhe = count($itens) > LISTA_A_VISTA; $n_item = 0; ?>
-    <div class="cartao<?= $recolhe ? ' recolhivel' : '' ?>">
-    <?= cartao_cabeca('lista', $ordem === 'validade' ? 'Por vencimento' : 'Itens',
-        number_format(count($itens), 0, ',', '.') . ' neste filtro') ?>
-    <?php foreach ($grupos as $g): $g_extra = $recolhe && $n_item >= LISTA_A_VISTA ? ' extra' : ''; ?>
-    <?php if ($g['rotulo'] !== null): ?>
-        <h2 class="faixa-validade <?= e($g['classe']) . $g_extra ?>">
-            <?= e($g['rotulo']) ?> <span><?= count($g['itens']) ?></span>
-        </h2>
-    <?php endif; ?>
-    <ul class="lista<?= $g_extra ?>">
-        <?php foreach ($g['itens'] as $l): $n_item++; ?>
-            <li class="<?= $recolhe && $n_item > LISTA_A_VISTA ? 'extra' : '' ?>">
-                <?php
-                // Produto ja conhecido leva para o historico; o resto e so leitura.
-                // Por vencimento a pergunta e outra — "por quanto ponho isto para
-                // sair?" —, e todo item leva para a sugestao de promocao.
-                $destino = $ordem === 'validade'
-                    ? promocao_url((int) $l['pdv_id'], (int) ($l['externo_produto_id'] ?? 0))
-                    : ($l['produto_id'] ? '/produtos/' . (int) $l['produto_id'] : null);
-                ?>
-                <?php if ($destino): ?><a href="<?= $destino ?>"><?php else: ?><div style="padding:.7rem .85rem"><?php endif; ?>
-                    <div class="linha-topo">
-                        <span class="forte"><?= e($l['descricao']) ?></span>
-                        <span class="valor">
-                            <?= $l['preco_venda'] === null ? '—' : moeda($l['preco_venda']) ?>
-                        </span>
-                    </div>
-                    <div class="linha-baixo">
-                        <span>
-                            <?php if ((float) $l['estoque'] > 0): ?>
-                                <?= qtd_fmt($l['estoque']) ?> em estoque
-                            <?php else: ?>
-                                <span class="zerado">sem estoque</span>
-                            <?php endif; ?>
-                            <?php // Reservado e o que o TouchPay ja tirou da prateleira mas
-                                  // ainda nao fechou. Sem ele a conta com o painel nao bate. ?>
-                            <?php if ((float) $l['reservado'] > 0): ?>
-                                · <?= qtd_fmt($l['reservado']) ?> reservado
-                            <?php endif; ?>
-                            · <?= e($l['pdv']) ?>
-                        </span>
-                        <span class="mono"><?= $l['ean'] ? e($l['ean']) : e($l['codigo'] ?: 'sem código') ?></span>
-                    </div>
-                    <?php
-                    // A validade so aparece quando existe: a maioria dos itens da
-                    // loja nao tem nenhuma cadastrada, e uma coluna de travessoes
-                    // em trezentas linhas nao informa nada.
-                    $val = validade_estado($l['validade'] ?? null);
-                    ?>
-                    <?php if ($l['categoria'] || $destino || $val['texto']): ?>
-                        <div class="linha-baixo">
-                            <span class="ajuda"><?= e($l['categoria'] ?: '') ?></span>
-                            <span class="selos-linha">
-                                <?php if ($val['texto']): ?>
-                                    <span class="selo selo-validade <?= e($val['classe']) ?>"><?= e($val['texto']) ?></span>
-                                <?php endif; ?>
-                                <?php if ($ordem === 'validade'): ?>
-                                    <?php if (($val['dias'] ?? 0) >= 0 && ($val['dias'] ?? 0) <= 60 && (float) $l['estoque'] > 0): ?>
-                                        <span class="selo selo-pendente">ver promoção</span>
-                                    <?php endif; ?>
-                                <?php elseif ($destino): ?>
-                                    <span class="selo selo-ok">no seu histórico</span>
-                                <?php endif; ?>
-                            </span>
-                        </div>
-                    <?php endif; ?>
-                <?php if ($destino): ?></a><?php else: ?></div><?php endif; ?>
-            </li>
-        <?php endforeach; ?>
-    </ul>
+<div class="pr" data-resultado>
+<nav class="vt-chips pr-chips" aria-label="Estoque">
+    <?php foreach (['' => 'Todos'] + catalogo_estoques() as $chave => $rotulo): if ($chave === 'diverge' && $pdv_id > 0) { continue; } ?>
+        <a href="<?= e($link(['estoque' => $chave])) ?>" class="<?= $chave === 'baixo' && $contagem[$chave] > 0 ? 'pr-urgente' : '' ?>" <?= $estoque === $chave ? 'aria-current="true"' : '' ?>><?= $rotulo ?> · <?= $milhar($contagem[$chave]) ?></a>
     <?php endforeach; ?>
-    <?= $recolhe ? ver_mais_baixo('Ver todos (' . count($itens) . ')') : '' ?>
-    </div>
-<?php endif; ?>
+</nav>
+<?php if ($criterio !== ''): ?><p class="gs-sub ct-criterio"><?= $criterio ?></p><?php endif; ?>
 
+<form method="get" action="/catalogo" class="pr-escolhas ct-escolhas">
+    <?= $ocultos(['pdv', 'cat', 'ordem']) ?>
+    <?php if (count($pdvs) > 1): ?><?= campo_escolha('pdv', 'pdv', $opcoes_pdv, (string) $pdv_id, 'Ponto de venda') ?><?php endif; ?>
+    <?= campo_escolha('etiqueta', 'cat', $opcoes_cat, $categoria, 'Categoria') ?>
+    <?= campo_escolha('lista', 'ordem', array_map(static fn (string $r): string => 'Ordenar: ' . $r, catalogo_ordens()), $ordem, 'Ordenar') ?>
+</form>
+
+<?php if (!$produtos): ?>
+    <div class="cartao gs-vazio"><?= icone('busca') ?>
+        <b>Nenhum produto encontrado<?= $busca !== '' ? ' para “' . e($busca) . '”' : '' ?></b>
+        <?php if ($ordem === 'validade'): ?><span>Por vencimento só aparece quem tem validade cadastrada no Repor.</span><?php endif; ?>
+        <?php if ($filtrado): ?><a class="botao" href="/catalogo">Limpar busca e filtros</a><?php endif; ?>
+    </div>
+<?php else: ?>
+<ul class="pr-lista">
+    <?php foreach ($produtos as $p):
+        $val = $p['validade'] && ($p['validade']['tem'] || $ordem === 'validade') ? validade_estado($p['validade']['data']) : null;
+        // Fora da ordem por vencimento, so a que pede atencao.
+        $val = $val && ($val['classe'] !== '' || $ordem === 'validade') ? $val : null; ?>
+        <li><a class="pr-card ct-card" href="/catalogo/<?= $p['externo'] ?>">
+            <?= produto_miniatura($p['nome'], $p['imagem']) ?>
+            <div class="pr-titulo">
+                <span class="pr-nome"><?= e($p['nome']) ?></span>
+                <?php if ($p['categoria'] !== ''): ?><span class="pr-compra"><?= e(nome_exibir($p['categoria'])) ?></span><?php endif; ?>
+            </div>
+            <span class="ct-preco"><?php if ($p['preco'] === null): ?><small>sem preço</small><?php else: ?><?= $p['divergente'] && count($p['pdvs']) > 1 ? '<small>a partir de</small>' : '' ?><b><?= moeda($p['preco']) ?></b><?php endif; ?><?= icone('seta-dir') ?></span>
+            <?php if ($p['divergente'] || $p['diverge'] || $val): ?>
+                <span class="pr-selos">
+                    <?php if ($val): ?><span class="pr-selo ct-<?= $val['classe'] ?: 'normal' ?>"><?= e($val['texto']) ?><?= count($p['pdvs']) > 1 && $p['validade']['pdv'] !== null ? ' · ' . e(pdv_curto($p['validade']['pdv'])) : '' ?></span><?php endif; ?>
+                    <?php if ($p['diverge']): ?><span class="pr-selo">Divergência: <?= $p['deveria'] < 0 ? 'vendeu mais do que entrou em nota' : 'PDV ' . qtd_fmt($p['estoque']) . ' · deveria ser ' . qtd_fmt($p['deveria']) ?></span><?php endif; ?>
+                    <?php if ($p['divergente']): ?><span class="pr-selo ct-normal">Preço divergente</span><?php endif; ?>
+                </span>
+            <?php endif; ?>
+            <span class="ct-pdvs">
+                <?php foreach ($p['pdvs'] as $l): $tem = $l['estoque'] > 0; ?>
+                    <span class="ct-pdv <?= !$tem ? 'ct-zero' : ($l['baixo'] ? 'ct-baixo' : 'ct-tem') ?>"><?= e(pdv_curto($l['nome'])) ?> <b><?= !$tem ? 'sem estoque' : ($l['baixo'] ? 'só ' : '') . qtd_fmt($l['estoque']) . ' un' ?></b><?= $l['reservado'] > 0 ? ' (' . qtd_fmt($l['reservado']) . ' reservado)' : '' ?></span>
+                <?php endforeach; ?>
+            </span>
+        </a></li>
+    <?php endforeach; ?>
+</ul>
+<div class="pr-mais" data-mais>
+    <p aria-live="polite">Mostrando <?= $milhar(count($produtos)) ?> de <?= $milhar($achou) ?> <?= $achou === 1 ? 'produto' : 'produtos' ?></p>
+    <?php if ($achou > count($produtos)): ?>
+        <a class="botao botao-alt" href="<?= e($link(['n' => count($produtos) + PRODUTOS_POR_PAGINA])) ?>">Mostrar mais <?= min(PRODUTOS_POR_PAGINA, $achou - count($produtos)) ?></a>
+    <?php endif; ?>
+</div>
 <?php endif; ?>
+</div>
+<?php endif; ?>
+</div>
+<script src="/assets/lista.js?v=2" defer></script>

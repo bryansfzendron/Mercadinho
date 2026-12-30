@@ -78,6 +78,7 @@ $rotas = [
     '/produtos/3'  => '/produtos',
     '/loja'        => '/loja',
     '/catalogo'    => '/loja',
+    '/catalogo/42' => '/loja',
     '/sem-planograma' => '/loja',
     // Repor a gondola e uma aba de dentro da Loja: acende Loja, e nao um
     // item proprio — a barra tem seis e nao cabe um setimo.

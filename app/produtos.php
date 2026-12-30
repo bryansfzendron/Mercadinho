@@ -640,3 +640,50 @@ function produto_vendas(int $produto_id, ?string $ean, ?string $desde, int $limi
             . ' ORDER BY v.data_hora DESC, vi.id DESC LIMIT ' . $limite, $args),
     ];
 }
+
+/**
+ * Quanto de cada produto comprado deveria haver: o que entrou nas notas menos
+ * o que saiu desde a primeira compra. E o "Deveria ter" da ficha, de todos os
+ * produtos de uma vez.
+ *
+ * @return array<int,float> por produto_id
+ */
+function produtos_saldo_notas(int $usuario_id): array
+{
+    $saldo = $desde = [];
+    // A caixa aberta conta para a unidade e, dividida, para a caixa (historico_linha).
+    foreach (q(
+        'SELECT x.produto_id, SUM(x.entrou) AS entrou, MIN(x.dia) AS desde
+           FROM (SELECT i.produto_id, i.quantidade AS entrou, DATE(n.emissao) AS dia
+                   FROM itens i JOIN notas n ON n.id = i.nota_id
+                  WHERE n.usuario_id = ? AND n.status = ? AND i.produto_id IS NOT NULL
+                    AND NOT (i.caixa_produto_id <=> i.produto_id)
+                 UNION ALL
+                 SELECT i.caixa_produto_id, CASE WHEN i.por_caixa > 0 THEN ROUND(i.quantidade / i.por_caixa, 4) ELSE i.quantidade END, DATE(n.emissao)
+                   FROM itens i JOIN notas n ON n.id = i.nota_id
+                  WHERE n.usuario_id = ? AND n.status = ? AND i.caixa_produto_id IS NOT NULL) x
+       GROUP BY x.produto_id',
+        [$usuario_id, 'ok', $usuario_id, 'ok']
+    ) as $l) {
+        $saldo[(int) $l['produto_id']] = (float) $l['entrou'];
+        $desde[(int) $l['produto_id']] = (string) $l['desde'];
+    }
+
+    // Venda sem o vinculo ainda traz o codigo de barras, como em produto_vendas().
+    $por_ean = array_column(q("SELECT id, ean FROM produtos WHERE ean <> ''"), 'id', 'ean');
+    [$onde, $args] = vendas_filtro_sql([]);
+    foreach (q(
+        'SELECT vi.produto_id, vi.ean, DATE(v.data_hora) AS dia, SUM(vi.quantidade) AS saiu
+           FROM venda_itens vi JOIN vendas v ON v.id = vi.venda_id
+          WHERE ' . $onde . '
+       GROUP BY vi.produto_id, vi.ean, DATE(v.data_hora)',
+        $args
+    ) as $l) {
+        foreach (array_unique([(int) $l['produto_id'], (int) ($por_ean[$l['ean']] ?? 0)]) as $id) {
+            if (isset($saldo[$id]) && $l['dia'] >= $desde[$id]) {
+                $saldo[$id] -= (float) $l['saiu'];
+            }
+        }
+    }
+    return $saldo;
+}

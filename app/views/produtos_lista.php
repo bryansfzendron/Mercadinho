@@ -130,4 +130,4 @@ $estoque = static function (array $p): string {
 </div>
 <?php endif; ?>
 </div>
-<script src="/assets/lista.js?v=1" defer></script>
+<script src="/assets/lista.js?v=2" defer></script>

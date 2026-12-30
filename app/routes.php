@@ -53,6 +53,7 @@ function despachar(string $rota): void
     }
     if ($rota === '/api/loja/promocoes') { rota_api_loja_promocoes($u); return; }
     if ($rota === '/catalogo')  { rota_loja($u); return; }
+    if (preg_match('#^/catalogo/(\d+)$#', $rota, $mm)) { rota_catalogo_ficha($u, (int) $mm[1]); return; }
     if ($rota === '/lojinha' || str_starts_with($rota, '/lojinha/')) { rota_lojinha_admin($u, $rota, $m); return; }
     if ($rota === '/planograma') { rota_planograma($u); return; }
     if ($rota === '/planograma/importar') { rota_repor_importar($u, $m); return; }
@@ -959,21 +960,85 @@ function rota_api_repor_linha(array $u, int $lote, string $acao, int $linha): vo
 function rota_loja(array $u): void
 {
     $busca   = trim((string) ($_GET['q'] ?? ''));
-    $pdv_id  = (int) ($_GET['pdv'] ?? 0);
-    $ordem   = (string) ($_GET['ordem'] ?? 'nome');
+    $ordem   = isset(catalogo_ordens()[$_GET['ordem'] ?? '']) ? (string) $_GET['ordem'] : 'nome';
     // "1" e o link antigo, de quando o filtro era so uma caixa de marcar.
     $estoque = (string) ($_GET['estoque'] ?? '');
-    $estoque = $estoque === '1' ? 'com' : (in_array($estoque, ['com', 'sem', 'baixo'], true) ? $estoque : '');
+    $estoque = $estoque === '1' ? 'com' : (isset(catalogo_estoques()[$estoque]) ? $estoque : '');
+    $mostrar = max(PRODUTOS_POR_PAGINA, (int) ($_GET['n'] ?? 0));
 
-    $itens  = loja_listar($busca, $pdv_id, $ordem, $estoque);
-    $totais = loja_totais($busca, $pdv_id, $estoque, $ordem);
     $pdvs   = loja_resumo();
+    $pdv_id = (int) ($_GET['pdv'] ?? 0);
+    $pdv_id = in_array($pdv_id, array_map('intval', array_column($pdvs, 'id')), true) ? $pdv_id : 0;
+    if ($pdv_id > 0 && $estoque === 'diverge') {
+        $estoque = ''; // a conta das notas e da empresa inteira, nao de um PDV
+    }
 
-    ver(
-        'loja_lista',
-        compact('itens', 'totais', 'pdvs', 'busca', 'pdv_id', 'ordem', 'estoque'),
-        'Catálogo'
+    [$onde, $args] = vendas_filtro_sql(['de' => date('Y-m-d', strtotime('-30 days'))]);
+    $vendidos = array_column(q(
+        "SELECT CONCAT(v.pdv_id, '-', vi.externo_produto_id) AS chave, SUM(vi.quantidade) AS n
+           FROM venda_itens vi JOIN vendas v ON v.id = vi.venda_id
+          WHERE " . $onde . ' GROUP BY v.pdv_id, vi.externo_produto_id',
+        $args
+    ), 'n', 'chave');
+
+    $todos = catalogo_agrupar(
+        loja_listar('', 0, 'nome', '', 100000),
+        array_column(loja_listar('', $pdv_id, 'nome', 'baixo', 100000), 'id'),
+        $vendidos,
+        $pdv_id === 0 ? produtos_saldo_notas((int) $u['id']) : [],
+        $pdv_id
     );
+    // As categorias que existem, antes de qualquer filtro.
+    $categorias = array_values(array_unique(array_filter(array_column($todos, 'categoria'))));
+    sort($categorias);
+    $categoria = in_array($_GET['cat'] ?? '', $categorias, true) ? (string) $_GET['cat'] : '';
+
+    if ($busca !== '') {
+        $achados = array_flip(array_map('catalogo_chave', loja_listar($busca, 0, 'nome', '', 100000)));
+        $todos = array_intersect_key($todos, $achados);
+    }
+    if ($categoria !== '') {
+        $todos = array_filter($todos, static fn (array $p): bool => $p['categoria'] === $categoria);
+    }
+    // Por vencimento so entra quem tem vencimento.
+    if ($ordem === 'validade') {
+        $todos = array_filter($todos, static fn (array $p): bool => $p['validade'] !== null);
+    }
+    $contagem = ['' => count($todos)];
+    foreach (catalogo_estoques() as $chave => $_) {
+        $contagem[$chave] = count(array_filter(array_column($todos, $chave)));
+    }
+    if ($estoque !== '') {
+        $todos = array_filter($todos, static fn (array $p): bool => $p[$estoque]);
+    }
+    $achou    = count($todos);
+    $produtos = array_slice(catalogo_ordenar($todos, $ordem), 0, $mostrar);
+    $totais   = loja_totais('', $pdv_id);
+    $sync     = q1('SELECT status FROM sync_estado WHERE fonte = ?', [sync_chave('loja')]);
+
+    ver('loja_lista', compact('produtos', 'achou', 'contagem', 'totais', 'pdvs', 'pdv_id', 'busca', 'ordem', 'estoque',
+        'categorias', 'categoria', 'sync'), 'Catálogo');
+}
+
+/**
+ * A ficha de um produto vista do Catalogo: a mesma de Produtos, com o voltar
+ * para ca. Produto da loja que nunca veio em nota abre com o que a loja sabe.
+ */
+function rota_catalogo_ficha(array $u, int $externo): void
+{
+    $l = q1(
+        'SELECT li.ean, li.descricao, li.unidade, li.produto_id
+           FROM loja_itens li JOIN loja_pdvs p ON p.id = li.pdv_id
+          WHERE li.externo_produto_id = ? AND p.ativo = 1 AND ' . conta_sql('p.conta_id') . '
+       ORDER BY li.produto_id IS NULL LIMIT 1',
+        [$externo]
+    );
+    if (!$l) {
+        http_response_code(404);
+        ver('erro', ['codigo' => 404, 'mensagem' => 'Este produto não está mais no catálogo da loja.'], 'Não encontrado');
+    }
+    $produto = $l['produto_id'] ? q1('SELECT * FROM produtos WHERE id = ?', [$l['produto_id']]) : null;
+    produto_ficha($u, $produto ?? ['id' => 0] + $l, ['/catalogo', 'Catálogo']);
 }
 
 /**
@@ -1035,20 +1100,27 @@ function rota_produto_detalhe(array $u, int $id): void
         http_response_code(404);
         ver('erro', ['codigo' => 404, 'mensagem' => 'Produto nao encontrado'], 'Nao encontrado');
     }
-    $historico = produto_historico($id, (int) $u['id']);
-    if (!$historico) {
+    produto_ficha($u, $produto, ['/produtos', 'Produtos']);
+}
+
+/** @param array{0:string,1:string} $volta de onde se veio: endereco e nome da lista */
+function produto_ficha(array $u, array $produto, array $volta): void
+{
+    $id = (int) $produto['id'];
+    $historico = $id > 0 ? produto_historico($id, (int) $u['id']) : [];
+    if (!$historico && $volta[0] === '/produtos') {
         http_response_code(404);
         ver('erro', ['codigo' => 404, 'mensagem' => 'Voce nao tem compras desse produto'], 'Nao encontrado');
     }
     $stats = produto_estatisticas($historico);
     // Mesma informacao que a tela de bipar mostra: por quanto a loja vende e
     // quanto tem em estoque agora.
-    $loja = loja_por_ean($produto['ean'], $id);
+    $loja = loja_por_ean($produto['ean'], $id ?: null);
     // Entradas e saidas desde a primeira compra: antes dela nao havia o que sair.
-    $desde  = substr((string) end($historico)['emissao'], 0, 10) ?: null;
+    $desde  = $historico ? (substr((string) end($historico)['emissao'], 0, 10) ?: null) : date('Y-m-d', strtotime('-30 days'));
     $vendas = produto_vendas($id, $produto['ean'], $desde);
     $nome   = nome_exibir((string) ($loja[0]['descricao'] ?? $produto['descricao']));
-    ver('produto_detalhe', compact('produto', 'historico', 'stats', 'loja', 'vendas', 'desde', 'nome'), $nome);
+    ver('produto_detalhe', compact('produto', 'historico', 'stats', 'loja', 'vendas', 'desde', 'nome', 'volta'), $nome);
 }
 
 /**

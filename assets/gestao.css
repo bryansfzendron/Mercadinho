@@ -1,4 +1,4 @@
-/* As telas de gestao no tema claro da Loja (Inicio, Produtos, Notas, Configuracoes e Loja). Depois do vitrine.css,
+/* As telas de gestao no tema claro da Loja (Inicio, Produtos, Notas, Configuracoes, Loja e Catalogo). Depois do vitrine.css,
    de onde vem a paleta (.vitrine). Escopo: body.gestao. */
 .gestao { --positivo: #12805c; padding-bottom: calc(6.6rem + env(safe-area-inset-bottom)); }
 .gestao .conteudo { max-width: 1100px; }
@@ -477,3 +477,36 @@ a.nt-item:hover .nt-nome { text-decoration: underline; }
     .lo-area:last-child { grid-column: auto; min-height: 128px; }
     .lo-acoes { grid-template-columns: repeat(2, max-content); }
 }
+
+/* =====================================================================
+   Catalogo
+   ===================================================================== */
+.ct .voltar { display: inline-flex; align-items: center; width: fit-content; min-height: 44px; margin: -.4rem 0 -.6rem; font-weight: 700; }
+.ct .gs-rotulo { margin-top: 0; }
+.ct .gs-valor { margin-bottom: .2rem; font-size: clamp(1.9rem, 9vw, 2.5rem); }
+.ct-linhas { margin: 0; font-size: .92rem; font-weight: 600; }
+.ct-linhas small { display: block; font-size: .82rem; font-weight: 400; }
+.ct .vf-busca { padding-right: 0; }
+.ct input[type="search"]::-webkit-search-cancel-button { display: none; }
+.ct-limpar { flex: none; width: 46px; height: 46px; padding: 0; border: 0; background: none; color: #6b5e51; font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.ct [data-resultado] { scroll-margin-top: calc(7.6rem + env(safe-area-inset-top)); }
+.ct-criterio { margin: 0; }
+.ct-escolhas { flex-wrap: wrap; }
+.ct-escolhas .vf-campo:last-child { flex: 1 1 100%; }
+.ct-card { grid-template-columns: 54px minmax(0, 1fr) auto; }
+.ct-preco { display: grid; grid-template-columns: auto 18px; align-items: center; align-content: start; gap: 0 .15rem; text-align: right; white-space: nowrap; }
+.ct-preco b { font-size: 1.05rem; font-weight: 800; }
+.ct-preco small { grid-column: 1; color: var(--suave); font-size: .76rem; }
+.ct-preco svg { grid-column: 2; grid-row: 1 / span 2; width: 18px; height: 18px; color: var(--suave); }
+.ct-card .pr-selos, .ct-pdvs { grid-column: 1 / -1; margin: 0; }
+.ct-pdvs { display: flex; flex-wrap: wrap; gap: .1rem .9rem; font-size: .88rem; }
+.ct-pdv { display: inline-flex; align-items: center; gap: .3rem; }
+.ct-pdv::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.ct-tem { color: #0e6b4c; } .ct-baixo { color: #a34108; } .ct-zero { color: #b42318; }
+.pr-selo.ct-vencido { background: #b42318; color: #fff; }
+.pr-selo.ct-vencendo, .pr-selo.ct-suspeita { background: #fdeceb; color: #b42318; }
+.pr-selo.ct-normal { background: #f1ebe4; color: #5f5348; }
+.gs-sub .ct-vencido, .gs-sub .ct-vencendo { color: #b42318; font-weight: 700; }
+.pr-carregando .ct-pdv { border-radius: 8px; background: #f8ecdf; }
+.pr-carregando .ct-pdv::before { visibility: hidden; }
+@media (min-width: 760px) { .ct-escolhas .vf-campo:last-child { flex: 1.35 1 0; } .ct .pr-escolhas { max-width: 760px; } }

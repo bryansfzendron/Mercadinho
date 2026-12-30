@@ -1,5 +1,5 @@
 /*
- * As listas de gestao (Produtos e Notas) e o voltar das fichas.
+ * As listas de gestao (Produtos, Notas e Catalogo) e o voltar das fichas.
  *
  * "Mostrar mais" acrescenta os proximos e anota no endereco quantos estao a
  * vista, entao voltar da ficha devolve a mesma lista no mesmo lugar.
@@ -22,21 +22,72 @@
         // Ir para o endereco em que ja se esta so rola ate a ancora: a pagina nao
         // recarrega, e o esqueleto ficaria na tela para sempre.
         const carregando = (destino) => { if (destino.split('#')[0] === location.href.split('#')[0]) return; lista.classList.add('pr-carregando'); lista.setAttribute('aria-busy', 'true'); };
-        lista.querySelectorAll('form[method="get"]').forEach((f) => {
-            const destino = () => f.action.split('#')[0] + '?' + new URLSearchParams(new FormData(f));
-            f.addEventListener('submit', () => carregando(destino()));
-            // O campo de escolha envia com form.submit(), que nao dispara "submit".
-            f.addEventListener('change', (ev) => { if (ev.target.tagName === 'SELECT') carregando(destino()); });
+        const destino = (f) => f.action.split('#')[0] + '?' + new URLSearchParams(new FormData(f));
+        lista.addEventListener('submit', (ev) => { if (ev.target.method === 'get' && !ev.defaultPrevented) carregando(destino(ev.target)); });
+        // O campo de escolha envia com form.submit(), que nao dispara "submit".
+        lista.addEventListener('change', (ev) => {
+            if (ev.target.tagName === 'SELECT' && ev.target.form && ev.target.form.method === 'get') carregando(destino(ev.target.form));
         });
-        lista.querySelectorAll('.pr-chips a, .gs-abas a').forEach((a) => a.addEventListener('click', (ev) => {
-            if (!ev.ctrlKey && !ev.metaKey && !ev.shiftKey) carregando(a.href);
-        }));
+        lista.addEventListener('click', (ev) => {
+            const a = ev.target.closest('.pr-chips a, .gs-abas a');
+            if (a && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey) carregando(a.href);
+        });
         global.addEventListener('pageshow', (ev) => {
             if (ev.persisted && lista.classList.contains('pr-carregando')) location.reload();
         });
 
-        const ativo = lista.querySelector('.pr-chips [aria-current]');
-        if (ativo) ativo.parentElement.scrollLeft = ativo.offsetLeft - 16;
+        const mostrarAtivo = () => {
+            const ativo = lista.querySelector('.pr-chips [aria-current]');
+            if (ativo) ativo.parentElement.scrollLeft = ativo.offsetLeft - 16;
+        };
+        mostrarAtivo();
+
+        /* Busca ao digitar: troca so o [data-resultado] pelo da pagina nova. */
+        const vivo = lista.querySelector('form[data-ao-vivo]');
+        if (vivo) {
+            const campo = vivo.elements.q;
+            const limpar = vivo.querySelector('[data-limpar]');
+            let espera = 0;
+            let pedido = null;
+            let feita = campo.value.trim();
+            const buscar = async () => {
+                clearTimeout(espera);
+                const termo = campo.value.trim();
+                if (termo === feita) return;
+                feita = termo;
+                if (pedido) pedido.abort();
+                const este = pedido = new AbortController();
+                const url = new URL(vivo.action);
+                new FormData(vivo).forEach((v, n) => { if (String(v).trim() !== '') url.searchParams.set(n, String(v).trim()); });
+                lista.classList.add('pr-carregando');
+                lista.setAttribute('aria-busy', 'true');
+                try {
+                    const r = await fetch(url, { signal: este.signal });
+                    const nova = new DOMParser().parseFromString(await r.text(), 'text/html').querySelector('[data-resultado]');
+                    if (!r.ok || !nova) throw new Error('HTTP ' + r.status);
+                    if (este !== pedido) return;
+                    const velha = lista.querySelector('[data-resultado]');
+                    velha.replaceWith(doc.adoptNode(nova));
+                    history.replaceState(history.state, '', url);
+                    anotar();
+                    mostrarAtivo();
+                    if (nova.getBoundingClientRect().top < 0) nova.scrollIntoView();
+                } catch (e) {
+                    if (e.name === 'AbortError') return;
+                    location.href = url; // sem o miolo novo, a pagina inteira diz o que houve
+                    return;
+                }
+                lista.classList.remove('pr-carregando');
+                lista.removeAttribute('aria-busy');
+            };
+            campo.addEventListener('input', () => {
+                limpar.hidden = campo.value === '';
+                clearTimeout(espera);
+                espera = setTimeout(buscar, 300);
+            });
+            vivo.addEventListener('submit', (ev) => { ev.preventDefault(); campo.blur(); buscar(); });
+            limpar.addEventListener('click', () => { campo.value = ''; limpar.hidden = true; campo.focus(); buscar(); });
+        }
 
         lista.addEventListener('click', async (ev) => {
             const botao = ev.target.closest('[data-mais] a');
