@@ -1704,6 +1704,7 @@ form.enviando { opacity: .6; pointer-events: none; transition: opacity .15s ease
 .lj-item { display: flex; align-items: center; gap: .7rem; }
 .lj-item img { width: 44px; height: 44px; object-fit: contain; border-radius: 8px; background: #fff; flex: none; }
 .lj-nome { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lj-ean { margin: 0; font-variant-numeric: tabular-nums; user-select: all; -webkit-user-select: all; }
 .lj-qtd { display: flex; align-items: center; gap: .35rem; flex: none; }
 .lj-qtd button { width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 1px solid var(--vidro-borda);
                  background: var(--tinta-marca); color: var(--marca); font-size: 1.4rem; line-height: 1;

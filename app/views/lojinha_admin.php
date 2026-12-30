@@ -206,18 +206,19 @@ $botao = static function (string $acao, int $id, string $rotulo, string $classe 
                     <div class="linha-topo">
                         <label class="lj-foto"><?php if ($i['imagem']): ?><img src="<?= e($i['imagem']) ?>" alt="" loading="lazy"><?php endif; ?><span>Foto</span>
                             <input type="file" name="foto[<?= $iid ?>]" accept="image/jpeg,image/png,image/webp" aria-label="Foto de <?= e($i['descricao']) ?>"></label>
-                        <span class="forte lj-nome <?= $i['ativo'] ? '' : 'riscado' ?>"><?= e($i['descricao']) ?></span>
-                        <span class="valor <?= $i['estoque'] < 0 ? 'lj-negativo' : '' ?>"><?= (int) $i['estoque'] ?> em estoque</span></div>
+                        <span class="lj-nome"><span class="forte <?= $i['ativo'] ? '' : 'riscado' ?>"><?= e($i['descricao']) ?></span>
+                            <span class="ajuda lj-ean"><?= $i['eans'] ? e(str_replace(',', ' · ', $i['eans'])) : 'sem código de barras' ?></span></span></div>
                     <div class="lj-campos">
                         <label>Preço <input name="item[<?= $iid ?>][preco]" inputmode="decimal" value="<?= e(number_format((float) $i['preco'], 2, ',', '')) ?>"></label>
-                        <label>Chegou (+) <input name="item[<?= $iid ?>][mais]" type="number" inputmode="numeric" value="0"></label>
+                        <label>Estoque <input name="item[<?= $iid ?>][estoque]" type="number" step="1" inputmode="numeric" autocomplete="off" value="<?= (int) $i['estoque'] ?>" class="<?= $i['estoque'] < 0 ? 'lj-negativo' : '' ?>"></label>
+                        <input type="hidden" name="item[<?= $iid ?>][era]" value="<?= (int) $i['estoque'] ?>">
                         <label class="caixa-marcar"><input type="checkbox" name="item[<?= $iid ?>][ativo]" value="1" <?= $i['ativo'] ? 'checked' : '' ?>><span>À venda</span></label>
                         <label class="caixa-marcar"><input type="checkbox" name="excluir[]" value="<?= $iid ?>"><span>Excluir</span></label>
                     </div>
                 </div></li>
             <?php endforeach; ?>
             </ul>
-            <p class="ajuda">Toque em “Foto” para tirar ou trocar a foto; ela só vale depois de Salvar tudo. “Chegou” soma ao estoque (use negativo para corrigir uma contagem).</p>
+            <p class="ajuda">Toque em “Foto” para tirar ou trocar a foto; ela só vale depois de Salvar tudo. Em “Estoque”, escreva quantos você tem agora. Negativo quer dizer que venderam mais do que estava lançado.</p>
             <div class="lj-fim"><button class="botao" type="submit">Salvar tudo</button>
                 <button class="botao botao-alt" type="submit" name="acao" value="itens_excluir" id="lj-excluir" hidden></button></div>
         </form>

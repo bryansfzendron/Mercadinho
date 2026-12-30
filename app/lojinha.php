@@ -808,8 +808,11 @@ function lojinha_admin_acao(string $acao): void
                 if (!is_array($f)) {
                     continue;
                 }
+                // So a diferenca do que estava na tela: venda feita enquanto ela estava aberta nao se perde.
+                $novo = trim((string) ($f['estoque'] ?? ''));
+                $muda = is_numeric($novo) && isset($f['era']) ? (int) $novo - (int) $f['era'] : 0;
                 $n += exec_sql('UPDATE lojinha_itens SET preco = ?, estoque = estoque + ?, ativo = ? WHERE id = ?', [
-                    max(0, num_br($f['preco'] ?? 0)), (int) ($f['mais'] ?? 0), empty($f['ativo']) ? 0 : 1, (int) $iid,
+                    max(0, num_br($f['preco'] ?? 0)), $muda, empty($f['ativo']) ? 0 : 1, (int) $iid,
                 ]);
             }
             $fotos = 0;
