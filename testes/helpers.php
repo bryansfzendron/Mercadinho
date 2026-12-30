@@ -205,5 +205,21 @@ checar('junta o mesmo produto, e so ele', array_map(static fn (array $x): array 
 checar('soma do grupo', [$g[0]['quantidade'], $g[0]['bruto'], $g[0]['desconto'], $g[0]['liquido']], [5.0, 10.0, 1.0, 9.0]);
 checar('mesmo nome com codigo diferente', array_column($g, 'homonimo'), [true, true, false, false, true]);
 
+// ---- Configuracoes ----
+$cron_ok = ['nunca' => false, 'atrasado' => false, 'minutos' => 3, 'quando' => '2026-12-30 11:40:00', 'mensagem' => null, 'erro' => false];
+$fontes  = static fn (string $l = 'ok', string $v = 'ok'): array => ['loja' => ['status' => $l, 'mensagem' => null], 'vendas' => ['status' => $v, 'mensagem' => 'login recusado']];
+$sit = static fn (array $c, array $f, bool $a = true): array => array_slice(array_values(config_situacao_sync($c, $f, $a)), 0, 2);
+checar('automatica em dia', $sit($cron_ok, $fontes()), ['ok', 'Automática funcionando']);
+checar('nunca passou nunca e "ok"', $sit(['nunca' => true] + $cron_ok, $fontes()), ['atencao', 'Automática não configurada']);
+checar('parada', $sit(['atrasado' => true] + $cron_ok, $fontes()), ['atencao', 'Automática parada desde 30/12/2026 11:40']);
+checar('conta sem token', $sit($cron_ok, $fontes(), false)[0], 'atencao');
+checar('falha da fonte vence o agendamento em dia', $sit($cron_ok, $fontes('ok', 'erro')), ['erro', 'A última busca de vendas falhou']);
+checar('passo a passo so quando falta configurar', [config_situacao_sync($cron_ok, $fontes(), true)['passos'], config_situacao_sync(['nunca' => true] + $cron_ok, $fontes(), true)['passos']], [false, true]);
+$mud = config_mudancas([['chave' => 'taxa_pix', 'desde' => '2027-01-10'], ['chave' => 'taxa_pix', 'desde' => '2026-12-01'], ['chave' => 'taxa_debito', 'desde' => '2026-10-17'], ['chave' => 'taxa_pix', 'desde' => '2026-10-17']], '2026-12-30');
+checar('mudancas: por vir, valendo, encerrada', array_column($mud, 'estado'), ['programada', 'valendo', 'valendo', 'encerrada']);
+checar('ate a vespera da proxima', array_column($mud, 'ate'), [null, '2027-01-09', null, '2026-11-30']);
+checar('mudanca que comeca hoje ja vale', config_mudancas([['chave' => 'x', 'desde' => '2026-12-30']], '2026-12-30')[0]['estado'], 'valendo');
+checar('valor com unidade', [config_valor('taxa_pix', 0.75), config_valor('fixo_energia', 1300)], ['0,75%', moeda(1300)]);
+
 printf("\n%d passaram, %d falharam\n", $ok, $falhou);
 exit($falhou > 0 ? 1 : 0);

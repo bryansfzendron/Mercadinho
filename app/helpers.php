@@ -754,24 +754,84 @@ function primeiros_passos_html(array $passos): string
          . 'taxas de exemplo na sua conta.</p></div>';
 }
 
-/** Configuracoes: tudo que e botao e ajuste, longe das telas de numero. */
-function abas_config(string $atual): string
+/** O alto de cada area de Configuracoes: voltar, titulo e uma linha do que ela faz. */
+function config_topo(string $titulo, string $sub, string $volta = '/config', string $para = 'Configurações'): string
 {
-    return abas([
-        '/config'         => 'Sincronizar',
-        '/config/pdvs'    => 'PDVs',
-        '/config/metas'   => 'Metas',
-        '/config/taxas'   => 'Taxas',
-        '/config/touchpay' => 'TouchPay',
-        '/config/avisos'  => 'Avisos',
-    ], $atual, [], [
-        '/config'          => icone('sync'),
-        '/config/pdvs'     => icone('pdv'),
-        '/config/metas'    => icone('alvo'),
-        '/config/taxas'    => icone('percentual'),
-        '/config/touchpay' => icone('cadeado'),
-        '/config/avisos'   => icone('alerta'),
-    ]);
+    return '<a class="voltar" href="' . e($volta) . '">← ' . e($para) . '</a>'
+         . '<div class="gs-ola"><h1>' . e($titulo) . '</h1><p>' . e($sub) . '</p></div>';
+}
+
+/** O nome e a unidade de cada ajuste de Configuracoes, para o formulario e para os resumos. */
+function config_campos(): array
+{
+    return [
+        'condominio_pct' => ['Condomínio', '%'], 'franquia_pct' => ['Franquia', '%'],
+        'taxa_debito' => ['Débito', '%'], 'taxa_credito' => ['Crédito', '%'],
+        'taxa_pix' => ['Pix', '%'], 'taxa_voucher' => ['Voucher', '%'],
+        'fixo_energia' => ['Energia', 'R$'], 'fixo_sistema' => ['Sistema', 'R$'], 'fixo_internet' => ['Internet', 'R$'],
+        'cmv_padrao_pct' => ['Custo da mercadoria sem nota', '%'],
+        'meta_faturamento' => ['Meta de faturamento', 'R$'], 'meta_lucro' => ['Meta de lucro', 'R$'],
+    ];
+}
+
+/** "8,00%" ou "R$ 300,00", conforme a unidade do ajuste. Funcao pura. */
+function config_valor(string $chave, float $v): string
+{
+    return config_campos()[$chave][1] === '%' ? number_format($v, 2, ',', '.') . '%' : moeda($v);
+}
+
+/**
+ * A situacao da sincronizacao numa frase so: a mesma no menu e na tela, para
+ * nunca dizer "em dia" ao lado de um alerta. Funcao pura.
+ *
+ * @param array  $cron       cron_formatar()
+ * @param array  $fontes     sync_estado() de 'loja' e 'vendas'
+ * @param bool   $alcancavel o agendamento consegue entrar nesta conta agora
+ * @return array{nivel:string, titulo:string, texto:string, passos:bool}
+ */
+function config_situacao_sync(array $cron, array $fontes, bool $alcancavel): array
+{
+    $sem = 'Sem o agendamento, vendas e preços só atualizam com o app aberto.';
+    foreach (['vendas' => 'vendas', 'loja' => 'preços e estoque'] as $f => $nome) {
+        if (in_array($fontes[$f]['status'], ['erro', 'perdido'], true)) {
+            return ['nivel' => 'erro', 'titulo' => 'A última busca de ' . $nome . ' falhou',
+                    'texto' => $fontes[$f]['mensagem'] ?: 'O TouchPay parou de responder no meio. Tente de novo: repetir não duplica nada.',
+                    'passos' => false];
+        }
+    }
+    if ($cron['nunca']) {
+        return ['nivel' => 'atencao', 'titulo' => 'Automática não configurada', 'texto' => $sem, 'passos' => true];
+    }
+    if ($cron['atrasado']) {
+        return ['nivel' => 'atencao', 'titulo' => 'Automática parada desde ' . data_fmt($cron['quando'], true), 'texto' => $sem, 'passos' => true];
+    }
+    if (!$alcancavel) {
+        return ['nivel' => 'atencao', 'titulo' => 'Automática em pausa para a sua conta',
+                'texto' => 'Ela volta quando você abrir o app com o TouchPay conectado.', 'passos' => false];
+    }
+    if ($cron['erro']) {
+        return ['nivel' => 'erro', 'titulo' => 'A última passagem automática teve erro', 'texto' => (string) $cron['mensagem'], 'passos' => false];
+    }
+    return ['nivel' => 'ok', 'titulo' => 'Automática funcionando',
+            'texto' => 'Passou ' . ($cron['minutos'] < 1 ? 'agora há pouco' : 'há ' . $cron['minutos'] . ' min') . ', sem erro.', 'passos' => false];
+}
+
+/**
+ * Em que pe esta cada mudanca de taxa com data: valendo, ja substituida ou
+ * ainda por vir. Funcao pura.
+ *
+ * @param array $mudancas custos_vigencias_do(), a mais nova primeiro
+ */
+function config_mudancas(array $mudancas, string $hoje): array
+{
+    $depois = [];
+    foreach ($mudancas as &$m) {
+        $prox = $depois[$m['chave']] ?? null;
+        $m['estado'] = $m['desde'] > $hoje ? 'programada' : ($prox !== null && $prox <= $hoje ? 'encerrada' : 'valendo');
+        $m['ate'] = $prox !== null ? date('Y-m-d', strtotime($prox . ' -1 day')) : null;
+        $depois[$m['chave']] = $m['desde'];
+    }
+    return $mudancas;
 }
 
 

@@ -556,6 +556,8 @@ CREATE TABLE IF NOT EXISTS push_inscricoes (
 CREATE TABLE IF NOT EXISTS aviso_config (
     conta_id      INT UNSIGNED  NOT NULL DEFAULT 0,
     ligado        TINYINT(1)    NOT NULL DEFAULT 1,
+    validade_ligada TINYINT(1)  NOT NULL DEFAULT 1,
+    margem_ligada TINYINT(1)    NOT NULL DEFAULT 1,
     dias_validade SMALLINT UNSIGNED NOT NULL DEFAULT 10,
     fator_minimo  DECIMAL(5,2)  NOT NULL DEFAULT 2.00,
     PRIMARY KEY (conta_id)

@@ -150,17 +150,55 @@ function avisos_conta(?int $conta = null): int
     return (int) ($conta ?? conta_atual() ?? 0);
 }
 
-/** @return array{ligado:bool, dias_validade:int, fator_minimo:float} */
+/**
+ * `por_tipo` diz se o banco ja tem um interruptor para cada aviso; sem as
+ * colunas (setup.php ainda nao rodou) os dois seguem o interruptor geral.
+ *
+ * @return array{ligado:bool, dias_validade:int, fator_minimo:float, validade:bool, margem:bool, por_tipo:bool}
+ */
 function avisos_config(?int $conta = null): array
 {
-    $padrao = ['ligado' => true, 'dias_validade' => 10, 'fator_minimo' => 2.0];
+    $padrao = ['ligado' => true, 'dias_validade' => 10, 'fator_minimo' => 2.0,
+               'validade' => true, 'margem' => true, 'por_tipo' => avisos_por_tipo()];
     try {
-        $l = q1('SELECT ligado, dias_validade, fator_minimo FROM aviso_config WHERE conta_id = ?', [avisos_conta($conta)]);
+        $l = q1('SELECT * FROM aviso_config WHERE conta_id = ?', [avisos_conta($conta)]);
     } catch (Throwable $e) {
         return $padrao;
     }
     return $l ? ['ligado' => (bool) $l['ligado'], 'dias_validade' => (int) $l['dias_validade'],
-                 'fator_minimo' => (float) $l['fator_minimo']] : $padrao;
+                 'fator_minimo' => (float) $l['fator_minimo'], 'validade' => (bool) ($l['validade_ligada'] ?? true),
+                 'margem' => (bool) ($l['margem_ligada'] ?? true), 'por_tipo' => $padrao['por_tipo']] : $padrao;
+}
+
+/** O banco ja tem as colunas do interruptor por tipo de aviso? */
+function avisos_por_tipo(): bool
+{
+    try {
+        q1('SELECT validade_ligada, margem_ligada FROM aviso_config LIMIT 1');
+        return true;
+    } catch (Throwable $e) {
+        return false;
+    }
+}
+
+/** Liga e desliga um aviso sem mexer no outro. Depois de avisos_salvar(), que cria a linha. */
+function avisos_salvar_tipos(bool $validade, bool $margem, ?int $conta = null): void
+{
+    exec_sql('UPDATE aviso_config SET validade_ligada = ?, margem_ligada = ? WHERE conta_id = ?',
+        [$validade ? 1 : 0, $margem ? 1 : 0, avisos_conta($conta)]);
+}
+
+/** De que tipo e o aparelho inscrito, pelo servidor de push dele. Funcao pura. */
+function push_aparelho(string $endpoint): string
+{
+    $host = (string) parse_url($endpoint, PHP_URL_HOST);
+    foreach (['apple.com' => 'iPhone, iPad ou Mac', 'googleapis.com' => 'Android ou Chrome',
+              'windows.com' => 'Windows (Edge)', 'mozilla.com' => 'Firefox'] as $fim => $nome) {
+        if ($host === $fim || str_ends_with($host, '.' . $fim)) {
+            return $nome;
+        }
+    }
+    return 'Outro navegador';
 }
 
 function avisos_salvar(bool $ligado, int $dias, float $fator, ?int $conta = null): void
@@ -288,6 +326,9 @@ function avisos_rodar(?int $conta, bool $forcar = false): array
         },
     ];
     foreach ($tipos as $tipo => $montar) {
+        if (!$cfg[$tipo]) {
+            continue;
+        }
         if (!$forcar && q1('SELECT 1 FROM aviso_envios WHERE conta_id = ? AND tipo = ? AND dia = ?', [$id, $tipo, $hoje])) {
             continue;
         }

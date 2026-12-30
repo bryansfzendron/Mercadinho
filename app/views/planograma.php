@@ -26,7 +26,7 @@
 <?php if (!$pdvs): ?>
     <p class="vazio">
         Nenhum ponto de venda sincronizado ainda.<br>
-        Puxe o espelho da loja em <a href="/config">Configurações</a> primeiro.
+        Puxe o espelho da loja em <a href="/config/sync">Configurações</a> primeiro.
     </p>
 <?php else: ?>
 

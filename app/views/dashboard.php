@@ -91,14 +91,14 @@ foreach ($pdvs as $p) {
 </section>
 
 <div class="cartao" id="touchpay">
-    <?= cartao_cabeca('sync', 'TouchPay', 'integração da loja e das vendas', '<a class="ver-mais" href="/config">Sincronizar' . icone('seta-dir') . '</a>') ?>
+    <?= cartao_cabeca('sync', 'TouchPay', 'integração da loja e das vendas', '<a class="ver-mais" href="/config/sync">Sincronizar' . icone('seta-dir') . '</a>') ?>
     <ul class="lista">
         <?php foreach (['vendas' => 'Vendas', 'loja' => 'Preços e estoque'] as $fonte => $nome): $s = $touchpay['sync'][$fonte]; ?>
             <li><div class="linha-cartao">
                 <div class="linha-topo"><span class="forte"><?= $nome ?></span>
                     <span class="selo <?= !$s ? 'selo-manual' : (['ok' => 'selo-ok', 'erro' => 'selo-erro'][$s['status']] ?? 'selo-pendente') ?>"><?= !$s ? 'nunca sincronizou' : (['ok' => 'sincronizado', 'erro' => 'erro'][$s['status']] ?? 'sincronizando') ?></span></div>
                 <div class="linha-baixo">
-                    <span><?php if ($fonte === 'vendas'): ?><?php if ((int) $touchpay['vendas']['vendas'] > 0): ?><?= moeda($touchpay['vendas']['total']) ?> em <?= number_format((int) $touchpay['vendas']['vendas'], 0, ',', '.') ?> vendas desde <?= data_fmt($touchpay['vendas']['primeira']) ?><?php else: ?>Nenhuma venda importada ainda. <a href="/config">Importar os últimos 12 meses</a><?php endif; ?><?php else: ?><?= count($touchpay['loja']) ?> ponto(s) de venda<?php endif; ?></span>
+                    <span><?php if ($fonte === 'vendas'): ?><?php if ((int) $touchpay['vendas']['vendas'] > 0): ?><?= moeda($touchpay['vendas']['total']) ?> em <?= number_format((int) $touchpay['vendas']['vendas'], 0, ',', '.') ?> vendas desde <?= data_fmt($touchpay['vendas']['primeira']) ?><?php else: ?>Nenhuma venda importada ainda. <a href="/config/sync">Importar os últimos 12 meses</a><?php endif; ?><?php else: ?><?= count($touchpay['loja']) ?> ponto(s) de venda<?php endif; ?></span>
                     <span><?= $s ? data_fmt($s['atualizado_em'], true) : '' ?></span>
                 </div>
                 <?php if ($s && $s['status'] === 'erro' && $s['mensagem']): ?><div class="erro-msg"><?= e($s['mensagem']) ?></div><?php endif; ?>

@@ -4,6 +4,8 @@
     const estado = document.getElementById('av-estado');
     const ativar = document.getElementById('av-ativar');
     const desativar = document.getElementById('av-desativar');
+    const testar = document.getElementById('av-testar');
+    const iphone = document.getElementById('av-iphone');
     if (!estado || !ativar) return;
 
     function b64ParaBytes(b64) {
@@ -24,7 +26,10 @@
     }
 
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
-        estado.textContent = 'Este navegador não recebe notificações. No iPhone, instale o app na tela inicial primeiro.';
+        const ehIphone = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        estado.textContent = ehIphone ? 'Para receber avisos aqui, instale o app na tela de início.'
+            : 'Este navegador não recebe notificações. Abra esta tela no celular ou em outro navegador.';
+        iphone.hidden = !ehIphone;
         return;
     }
 
@@ -36,9 +41,21 @@
             ativar.hidden = true; desativar.hidden = true;
             return;
         }
+        testar.disabled = !sub;
+        marcarEste(sub);
         ativar.hidden = !!sub;
         desativar.hidden = !sub;
-        estado.textContent = sub ? 'Este aparelho está recebendo os avisos.' : 'Este aparelho ainda não recebe avisos.';
+        estado.textContent = sub ? 'Este aparelho está recebendo os avisos.' : 'Este aparelho ainda não recebe avisos. Ative para poder testar.';
+    }
+
+    /** Diz qual linha da lista e este aparelho: o banco guarda o SHA-256 do endereco. */
+    async function marcarEste(sub) {
+        document.querySelectorAll('[data-este]').forEach(function (x) { x.hidden = true; });
+        if (!sub || !crypto.subtle) return;
+        const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sub.endpoint));
+        const hex = Array.from(new Uint8Array(h)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+        const linha = document.querySelector('[data-aparelho="' + hex + '"] [data-este]');
+        if (linha) linha.hidden = false;
     }
 
     ativar.addEventListener('click', async function () {
@@ -53,7 +70,8 @@
             });
             const r = await enviar('/api/push/inscrever', sub.toJSON());
             if (!r.ok) throw new Error('O servidor recusou a inscrição (' + r.status + ').');
-            estado.textContent = 'Pronto. Use "Enviar notificação de teste" para conferir.';
+            location.reload(); // a lista de aparelhos e do servidor
+            return;
         } catch (e) {
             estado.textContent = 'Não deu certo: ' + (e && e.message ? e.message : e);
         }
@@ -67,7 +85,7 @@
             try { await enviar('/api/push/cancelar', { endpoint: sub.endpoint }); } catch (e) {}
             await sub.unsubscribe();
         }
-        atualizar();
+        location.reload();
     });
 
     atualizar();

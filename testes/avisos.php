@@ -40,5 +40,8 @@ checar('texto validade singular', avisos_texto_validade(['vencidos' => 0, 'vence
 checar('texto margem', avisos_texto_margem(['total' => 1, 'nomes' => ['X']], 2.0),
     ['titulo' => 'Margem: 1 produto abaixo de 2,00x', 'corpo' => 'X']);
 
+checar('aparelho pelo servidor de push', array_map('push_aparelho', ['https://web.push.apple.com/x', 'https://fcm.googleapis.com/fcm/send/x', 'https://wns2-by3p.notify.windows.com/w', 'https://updates.push.services.mozilla.com/w', 'https://apple.com.exemplo.net/x', '']),
+    ['iPhone, iPad ou Mac', 'Android ou Chrome', 'Windows (Edge)', 'Firefox', 'Outro navegador', 'Outro navegador']);
+
 echo $falhou === 0 ? "avisos: $ok ok\n" : "avisos: $falhou falhou, $ok ok\n";
 exit($falhou === 0 ? 0 : 1);

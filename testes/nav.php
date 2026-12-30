@@ -98,7 +98,7 @@ foreach ($rotas as $rota => $esperado) {
 
 // Configuracoes mora na engrenagem do topo, nao na barra de baixo: nenhum
 // item pode acender, senao o usuario acha que esta dentro daquela secao.
-foreach (['/config', '/config/pdvs', '/config/metas', '/config/taxas'] as $rota) {
+foreach (['/config', '/config/sync', '/config/pdvs', '/config/pdvs/unificar', '/config/touchpay', '/config/avisos', '/config/metas', '/config/taxas'] as $rota) {
     checar("menu em $rota nao acende nada", ativos($rota), []);
 }
 

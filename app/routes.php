@@ -1841,7 +1841,7 @@ function rota_metas(array $u): void
  */
 function rota_config(array $u, string $metodo): void
 {
-    $aba = ['/config' => 'sync', '/config/pdvs' => 'pdvs',
+    $aba = ['/config' => 'menu', '/config/sync' => 'sync', '/config/pdvs' => 'pdvs', '/config/pdvs/unificar' => 'unificar',
             '/config/metas' => 'metas', '/config/taxas' => 'taxas'][rota_atual()] ?? null;
     if ($aba === null) {
         http_response_code(404);
@@ -1851,13 +1851,21 @@ function rota_config(array $u, string $metodo): void
     if ($metodo === 'POST') {
         exigir_csrf();
 
+        // Dois PDVs que sempre foram o mesmo container viram um so. Nao tem
+        // desfazer: o nome digitado e conferido aqui tambem, nao so na tela.
+        if ($aba === 'unificar') {
+            $de   = (int) ($_POST['de'] ?? 0);
+            $para = (int) ($_POST['para'] ?? 0);
+            $nome = array_column(loja_pdvs_todos(), 'nome', 'id')[$de] ?? '';
+            if ($nome === '' || normalizar_texto((string) ($_POST['confirma'] ?? '')) !== normalizar_texto((string) $nome)) {
+                flash('erro', 'Nada foi unificado: o nome digitado não é o do ponto de venda que some.');
+                redirecionar('/config/pdvs/unificar?de=' . $de . '&para=' . $para);
+            }
+            $r = loja_pdvs_unificar($de, $para);
+            flash($r['ok'] ? 'ok' : 'erro', $r['msg']);
+            redirecionar('/config/pdvs/unificar');
         // Quais pontos de venda contam no app. Vem a lista dos marcados; quem
         // nao veio, desliga.
-        // Dois PDVs que sempre foram o mesmo container viram um so. Fica
-        // antes do "ligar/desligar" porque tambem chega da aba PDVs.
-        if ($aba === 'pdvs' && isset($_POST['unificar'])) {
-            $r = loja_pdvs_unificar((int) ($_POST['de'] ?? 0), (int) ($_POST['para'] ?? 0));
-            flash($r['ok'] ? 'ok' : 'erro', $r['msg']);
         } elseif ($aba === 'pdvs' && isset($_POST['pdvs_enviados'])) {
             $ligados = array_map('intval', (array) ($_POST['pdvs'] ?? []));
             $datas   = (array) ($_POST['inauguracao'] ?? []);
@@ -1873,8 +1881,10 @@ function rota_config(array $u, string $metodo): void
             // nao ter meta, e nao a herdar a da empresa.
             $id = (int) $_POST['pdv_id'];
             $n = metas_salvar_pdv($id, $_POST);
-            flash($n > 0 ? 'ok' : 'erro', $n > 0 ? 'Salvo.' : 'Nada para salvar.');
+            flash($n > 0 ? 'ok' : 'erro', $n > 0 ? 'Metas salvas.' : 'Nada para salvar.');
             redirecionar('/config/metas?pdv=' . $id);
+        } elseif ($aba === 'taxas' && isset($_POST['previa'])) {
+            json_resposta(config_taxas_previa($_POST));
         } elseif ($aba === 'taxas' && isset($_POST['imposto_ativo'])) {
             // O botao liga/desliga do imposto: so a chave, nada mais do formulario.
             if (!(conta_separada() && conta_atual() === null)) {
@@ -1887,7 +1897,7 @@ function rota_config(array $u, string $metodo): void
         } elseif ($aba === 'taxas' && isset($_POST['excluir_vigencia'])) {
             // Desfaz uma troca de taxa: daquele dia em diante volta a anterior.
             custos_excluir_vigencia((int) $_POST['excluir_vigencia']);
-            flash('ok', 'Mudança apagada. As vendas daquele período voltam à taxa anterior.');
+            flash('ok', 'Mudança apagada. Aquele período volta à taxa anterior.');
             $id = (int) ($_POST['pdv_id'] ?? 0);
             redirecionar('/config/taxas' . ($id > 0 ? '?pdv=' . $id : ''));
         } elseif ($aba === 'taxas') {
@@ -1911,7 +1921,7 @@ function rota_config(array $u, string $metodo): void
             redirecionar('/config/taxas' . ($id > 0 ? '?pdv=' . $id : ''));
         } else {
             $n = custos_salvar($_POST);
-            flash($n > 0 ? 'ok' : 'erro', $n > 0 ? 'Salvo.' : 'Nada para salvar.');
+            flash($n > 0 ? 'ok' : 'erro', $n > 0 ? 'Metas salvas.' : 'Nada para salvar.');
         }
 
         redirecionar(rota_atual());
@@ -1959,17 +1969,94 @@ function rota_config(array $u, string $metodo): void
         ];
     }
     $loja   = loja_resumo();
-    $vendas = vendas_resumo();
-    // Estado inicial no proprio HTML: recarregar no meio de uma importacao ja
-    // mostra a barra andando, sem esperar o primeiro polling.
     $sync   = ['loja' => sync_estado('loja'), 'vendas' => sync_estado('vendas')];
     $cron   = cron_formatar(q1('SELECT * FROM sync_estado WHERE fonte = ?', ['cron']));
+    $no_cron  = conta_para_o_cron();
+    $situacao = config_situacao_sync($cron, $sync, $no_cron === [null] || in_array(conta_atual(), $no_cron, true));
 
     // Conta nova: os campos de taxa e de meta abrem vazios, nao com zero.
     $passos = primeiros_passos();
     $taxas_novas = $passos !== null && !$passos['taxas']['feito'];
     $metas_novas = $passos !== null && !$passos['metas']['feito'];
-    ver('config', compact('aba', 'p', 'pdvs', 'unificados', 'loja', 'vendas', 'sync', 'cron', 'ativos', 'pdv_taxas', 'overrides', 'mudancas', 'metas_pdv', 'imposto', 'taxas_novas', 'metas_novas'), 'Configuracoes');
+    $dados = compact('aba', 'p', 'pdvs', 'unificados', 'loja', 'sync', 'cron', 'situacao', 'ativos', 'pdv_taxas', 'overrides',
+        'mudancas', 'metas_pdv', 'imposto', 'taxas_novas', 'metas_novas');
+
+    // As metas dos PDVs ativos, inteiras (sem a proporcao de quem abriu no meio do mes).
+    $soma = ['meta_faturamento' => 0.0, 'meta_lucro' => 0.0];
+    $com_meta = 0;
+    foreach (array_keys($ativos) as $id) {
+        $m = metas_do_pdv((int) $id);
+        $com_meta += $m['meta_faturamento'] !== null || $m['meta_lucro'] !== null ? 1 : 0;
+        $soma['meta_faturamento'] += (float) $m['meta_faturamento'];
+        $soma['meta_lucro']       += (float) $m['meta_lucro'];
+    }
+    $dados += ['soma' => $soma, 'com_meta' => $com_meta];
+
+    if ($aba === 'menu') {
+        $conta = tp_conta_tabelas_ok() ? tp_conta_do_usuario((int) $u['id']) : null;
+        $cofre = tp_cofre_ler((int) $u['id']);
+        $dados['touchpay'] = $conta === null ? 'Não conectado'
+            : ($cofre && tp_conta_confere($conta, $cofre['email']) ? 'Conectado neste aparelho' : 'Falta a senha neste aparelho');
+        $dados['aviso']   = avisos_config();
+        $dados['aparelhos'] = avisos_tabelas_ok() ? (int) qv('SELECT COUNT(*) FROM push_inscricoes WHERE conta_id = ?', [avisos_conta()]) : 0;
+        $dados['com_taxa'] = count(array_filter(array_keys($ativos), static fn ($id): bool =>
+            (bool) array_diff_key(custos_overrides_pdv((int) $id), metas_padrao()) || custos_vigencias_do((int) $id)));
+    } elseif ($aba === 'sync') {
+        $dados['hoje']   = vendas_relatorio(['de' => date('Y-m-d'), 'ate' => date('Y-m-d'), 'agrupar' => 'dia'])['resultado'];
+        $dados['ultimo'] = sync_ultimo();
+        $dados['vendas'] = vendas_resumo();
+        $dados['ritmo']  = array_column(sync_fontes(), 'minutos', 'nome');
+        // Com a senha no config.php o agendamento entra sozinho; sem, so com um token recente.
+        $dados['sozinho'] = conta_legada() && tp_configurado();
+    } elseif ($aba === 'metas') {
+        $dados['mes_atual'] = config_resultado_mes($pdv_taxas);
+        $dados['fracao'] = $pdv_taxas > 0 ? metas_abertura(metas_inauguracao($pdv_taxas), date('Y-m-d'))['fracao'] : 1.0;
+    } elseif ($aba === 'unificar') {
+        $dados['de']   = (int) ($_GET['de'] ?? 0);
+        $dados['para'] = (int) ($_GET['para'] ?? 0);
+        $dados['previa'] = loja_pdvs_unificar_previa($dados['de'], $dados['para']);
+    }
+
+    $titulo = ['sync' => 'Sincronizar', 'pdvs' => 'Pontos de venda', 'unificar' => 'Unificar pontos de venda',
+               'metas' => 'Metas', 'taxas' => 'Taxas e custos'][$aba] ?? null;
+    ver('config', $dados, ($titulo !== null ? $titulo . ' · ' : '') . 'Configurações');
+}
+
+/** Receita e lucro do mes corrente ate hoje, da mesma conta da aba Vendas. */
+function config_resultado_mes(int $pdv_id = 0): array
+{
+    return vendas_relatorio(['de' => date('Y-m-01'), 'ate' => date('Y-m-d'), 'agrupar' => 'produto']
+        + ($pdv_id > 0 ? ['pdv_id' => $pdv_id] : []))['resultado'];
+}
+
+/**
+ * O que um salvar de Taxas faria no lucro deste mes, sem salvar.
+ *
+ * Nao ha segunda conta: grava pelo caminho de sempre dentro de uma transacao,
+ * pergunta o lucro ao mesmo relatorio da aba Vendas e desfaz tudo.
+ *
+ * @return array{antes:float, depois:float, receita:float}
+ */
+function config_taxas_previa(array $post): array
+{
+    $pdv   = (int) ($post['pdv_id'] ?? 0);
+    $antes = config_resultado_mes($pdv);
+    db()->beginTransaction();
+    try {
+        if (isset($post['excluir_vigencia'])) {
+            custos_excluir_vigencia((int) $post['excluir_vigencia']);
+        } elseif (isset($post['imposto_ativo'])) {
+            custos_imposto_definir($post['imposto_ativo'] === '1');
+        } else {
+            [, $resto] = custos_salvar_datadas($pdv, $post, data_iso($post['desde'] ?? null));
+            $pdv > 0 ? custos_salvar_pdv($pdv, $resto) : custos_salvar($resto);
+        }
+        $depois = config_resultado_mes($pdv);
+    } finally {
+        db()->rollBack();
+        custos_vigencias(true);
+    }
+    return ['antes' => round($antes['lucro'], 2), 'depois' => round($depois['lucro'], 2), 'receita' => round($antes['receita'], 2)];
 }
 
 /**
@@ -2106,6 +2193,10 @@ function rota_config_touchpay(array $u, string $m): void
                 }
             }
             redirecionar('/config/touchpay');
+        } elseif ($acao === 'esquecer') {
+            tp_cofre_apagar();
+            flash('ok', 'Senha apagada deste aparelho. Os outros aparelhos continuam conectados.');
+            redirecionar('/config/touchpay');
         } elseif ($acao === 'desconectar') {
             tp_cofre_apagar();
             // O token guardado iria deixar o cron seguir por ate uma hora com a
@@ -2139,7 +2230,19 @@ function rota_config_touchpay(array $u, string $m): void
         'outros'         => $conta ? max(0, tp_conta_usuarios($conta['conta_id']) - 1) : 0,
         'erro'           => $erro,
         'email_digitado' => $email_digitado,
-    ], 'TouchPay');
+        'autenticado_em' => $conta ? config_touchpay_token($conta['conta_id']) : null,
+        'ultimo'         => sync_ultimo(),
+    ], 'TouchPay · Configurações');
+}
+
+/** Quando o TouchPay aceitou o login desta conta pela ultima vez, ou null. */
+function config_touchpay_token(int $conta_id): ?string
+{
+    try {
+        return qv('SELECT criado_em FROM touchpay_tokens WHERE conta_id = ?', [$conta_id]) ?: null;
+    } catch (PDOException $e) {
+        return null; // tabela ainda nao criada
+    }
 }
 
 // =====================================================================
@@ -2163,23 +2266,36 @@ function rota_config_avisos(array $u, string $m): void
                 : 'Nenhum aparelho recebeu. Ative as notificações neste aparelho primeiro.');
         } elseif ($acao === 'rodar') {
             $l = avisos_rodar(conta_atual(), true);
-            flash('ok', $l ? implode(' | ', $l) : 'Nada a avisar agora (ou nenhum aparelho inscrito).');
+            flash('ok', $l ? 'Checagem feita. ' . implode(' · ', array_map(
+                static fn (string $x): string => (string) preg_replace('/^aviso \w+: /', '', $x), $l))
+                : 'Checagem feita: nada a avisar agora.');
+        } elseif ($acao === 'remover') {
+            exec_sql('DELETE FROM push_inscricoes WHERE id = ? AND conta_id = ?', [(int) ($_POST['id'] ?? 0), avisos_conta()]);
+            flash('ok', 'Aparelho removido: ele não recebe mais os avisos.');
         } else {
             avisos_salvar(isset($_POST['ligado']), (int) ($_POST['dias_validade'] ?? 10),
                 (float) str_replace(',', '.', (string) ($_POST['fator_minimo'] ?? '2')));
+            if (avisos_por_tipo()) {
+                avisos_salvar_tipos(isset($_POST['validade']), isset($_POST['margem']));
+            }
             flash('ok', 'Avisos salvos.');
         }
         redirecionar('/config/avisos');
     }
 
     $cfg = avisos_config();
-    $inscritos = 0;
+    $aparelhos = [];
     $publica = '';
+    $validade = $margem = null;
     if ($ok) {
-        $inscritos = (int) (q1('SELECT COUNT(*) AS n FROM push_inscricoes WHERE conta_id = ?', [avisos_conta()])['n'] ?? 0);
-        $publica = push_chave()['publica'];
+        $aparelhos = q('SELECT i.id, i.endpoint, i.endpoint_hash, i.enviado_em, i.criado_em, u.nome
+                          FROM push_inscricoes i LEFT JOIN usuarios u ON u.id = i.usuario_id
+                         WHERE i.conta_id = ? ORDER BY i.criado_em', [avisos_conta()]);
+        $publica  = push_chave()['publica'];
+        $validade = avisos_validade($cfg['dias_validade']);
+        $margem   = avisos_margem($cfg['fator_minimo']);
     }
-    ver('config_avisos', compact('ok', 'cfg', 'inscritos', 'publica'), 'Avisos');
+    ver('config_avisos', compact('ok', 'cfg', 'aparelhos', 'publica', 'validade', 'margem'), 'Avisos · Configurações');
 }
 
 /** Guarda a inscricao de push deste aparelho. */

@@ -10,7 +10,7 @@ $flashes = flash_pegar();
 <?php $vitrine = str_starts_with($rota, '/empresa'); // quem compra: tema claro proprio ?>
 <?php $inicio = $usuario && $rota === '/';
       // As telas de gestao que ja usam o mesmo tema claro.
-      $gestao = $inicio || ($usuario && preg_match('#^/(produtos|notas)(/\d+)?$#', $rota)); ?>
+      $gestao = $inicio || ($usuario && preg_match('#^/((produtos|notas)(/\d+)?|config(/.*)?)$#', $rota)); ?>
 <meta name="theme-color" content="<?= $vitrine || $gestao ? '#fff8f0' : '#071c3d' ?>">
 <title><?= e($titulo) ?> · Alpha Market</title>
 <?php // O puxar-para-atualizar pede a sincronizacao por POST, e toda rota que
@@ -29,7 +29,7 @@ $flashes = flash_pegar();
 <link rel="stylesheet" href="/assets/app.css?v=85">
 <?php if ($vitrine || $gestao): ?><link rel="stylesheet" href="/assets/vitrine.css?v=2">
 <?php endif; ?>
-<?php if ($gestao): ?><link rel="stylesheet" href="/assets/gestao.css?v=3">
+<?php if ($gestao): ?><link rel="stylesheet" href="/assets/gestao.css?v=4">
 <?php endif; ?>
 </head>
 <body<?= $gestao ? ' class="vitrine gestao"' : ($vitrine ? ' class="vitrine"' : '') ?>>
@@ -41,7 +41,7 @@ $flashes = flash_pegar();
     <div id="gs-menu" hidden>
         <p><?= e($usuario['nome']) ?></p>
         <a href="/config">Configurações</a>
-        <a href="/logout">Sair</a>
+        <a href="/logout" onclick="return confirm('Sair do Alpha Market neste aparelho?')">Sair</a>
     </div>
 </header>
 <?php elseif ($usuario): ?>

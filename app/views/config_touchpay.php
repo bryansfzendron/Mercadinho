@@ -7,97 +7,69 @@
  * @var bool    $neste_aparelho  o cookie deste aparelho abre e e da mesma conta
  * @var ?string $email           mascarado, so quando $neste_aparelho
  * @var int     $outros          outros usuarios do app na mesma conta
+ * @var ?string $autenticado_em  ultimo login aceito pelo TouchPay
+ * @var ?string $ultimo          ultima sincronizacao que terminou bem
  * @var ?string $erro
  * @var string  $email_digitado
  */
 ?>
-<?= titulo_icone('Configurações', 'engrenagem') ?>
-<?= abas_config('/config/touchpay') ?>
+<div class="pr cf" data-config>
+<?= config_topo('TouchPay', 'A conta de onde vêm preços, estoque e vendas') ?>
 
 <?php if (!$tabelas_ok): ?>
-    <div class="aviso aviso-erro">
-        Falta criar as tabelas da conta TouchPay. Rode o <strong>setup.php</strong>
-        (“criar o que falta”) e volte aqui.
-    </div>
+    <div class="aviso aviso-erro">Falta atualizar o banco do app para conectar. Rode o <strong>setup.php</strong> e volte aqui.</div>
 <?php endif; ?>
+<?php if ($erro): ?><div class="aviso aviso-erro" role="alert"><?= e($erro) ?></div><?php endif; ?>
 
-<?php if ($erro): ?>
-    <div class="aviso aviso-erro"><?= e($erro) ?></div>
-<?php endif; ?>
-
-<?php if ($neste_aparelho): ?>
-    <div class="cartao">
-        <?= cartao_cabeca('cadeado', 'Conectado', 'Sua conta TouchPay', '', true) ?>
-        <dl class="dados">
-            <div><dt>Conta</dt><dd><?= e($email) ?></dd></div>
-            <div><dt>Desde</dt><dd><?= data_fmt($conta['conectado_em'], true) ?></dd></div>
-            <?php if ($outros > 0): ?>
-                <div><dt>Também usam</dt><dd><?= $outros ?> outro<?= $outros > 1 ? 's' : '' ?> usuário<?= $outros > 1 ? 's' : '' ?> do app</dd></div>
-            <?php endif; ?>
+<section class="cartao cf-situacao cf-<?= $neste_aparelho ? 'ok' : 'atencao' ?>">
+    <h2><?= $neste_aparelho ? 'Conectado neste aparelho' : ($conta ? 'Falta a senha neste aparelho' : 'Não conectado') ?></h2>
+    <?php if ($conta): ?>
+        <dl class="gs-conta">
+            <?php if ($email): ?><div><dt>Conta</dt><dd><?= e($email) ?></dd></div><?php endif; ?>
+            <div><dt>Ligada ao seu usuário em</dt><dd><?= data_fmt($conta['conectado_em'], true) ?></dd></div>
+            <?php if ($autenticado_em): ?><div><dt>Último login aceito</dt><dd><?= data_fmt($autenticado_em, true) ?></dd></div><?php endif; ?>
+            <?php if ($ultimo): ?><div><dt>Última sincronização</dt><dd><?= data_fmt($ultimo, true) ?></dd></div><?php endif; ?>
+            <?php if ($outros > 0): ?><div><dt>Também usam</dt><dd><?= $outros ?> <?= $outros > 1 ? 'pessoas' : 'pessoa' ?></dd></div><?php endif; ?>
         </dl>
-        <div class="acoes">
-            <form method="post">
-                <?= csrf_campo() ?>
-                <input type="hidden" name="acao" value="testar">
-                <button type="submit" class="botao botao-alt">Testar conexão</button>
-            </form>
-            <form method="post" onsubmit="return confirm('Desconectar a conta TouchPay e apagar a senha deste aparelho?')">
-                <?= csrf_campo() ?>
-                <input type="hidden" name="acao" value="desconectar">
-                <button type="submit" class="botao botao-perigo">Desconectar</button>
-            </form>
-        </div>
-    </div>
-<?php else: ?>
-    <div class="cartao">
-        <?= cartao_cabeca('cadeado', $conta ? 'Digite a senha neste aparelho' : 'Conectar sua conta TouchPay', null, '', true) ?>
-        <?php if ($conta): ?>
-            <p class="ajuda">
-                Sua conta TouchPay já está ligada ao seu usuário, mas a senha só fica no
-                aparelho onde foi digitada. Para usar daqui, entre de novo.
-            </p>
-        <?php else: ?>
-            <p class="ajuda">
-                Use o mesmo e-mail e senha com que você entra no painel do TouchPay.
-                O app testa o login agora; se o TouchPay recusar, nada é guardado.
-            </p>
-        <?php endif; ?>
-        <form method="post" autocomplete="off">
-            <?= csrf_campo() ?>
-            <input type="hidden" name="acao" value="conectar">
-            <label>E-mail do TouchPay
-                <input type="email" name="tp_email" required autocomplete="off" autocapitalize="off"
-                       spellcheck="false" value="<?= e($email_digitado) ?>">
-            </label>
-            <label>Senha do TouchPay
-                <input type="password" name="tp_senha" required autocomplete="new-password">
-            </label>
-            <button type="submit" class="botao"<?= $tabelas_ok ? '' : ' disabled' ?>>Conectar</button>
-        </form>
-    </div>
+    <?php else: ?><p>Sem a conta, a Loja aparece vazia para você.</p><?php endif; ?>
+    <?php if ($neste_aparelho): ?>
+        <form method="post"><?= csrf_campo() ?><input type="hidden" name="acao" value="testar">
+            <button type="submit" class="botao botao-alt">Testar conexão</button></form>
+    <?php endif; ?>
+</section>
+
+<?php if (!$neste_aparelho): ?>
+<form method="post" class="cartao" autocomplete="off">
+    <h2><?= $conta ? 'Entrar neste aparelho' : 'Conectar sua conta' ?></h2>
+    <p class="gs-sub">Use o e-mail e a senha do painel do TouchPay. O login é testado na hora; se for recusado, nada fica guardado.</p>
+    <?= csrf_campo() ?>
+    <input type="hidden" name="acao" value="conectar">
+    <label class="cf-rotulo">E-mail do TouchPay
+        <input type="email" name="tp_email" required autocomplete="off" autocapitalize="off" spellcheck="false" value="<?= e($email_digitado) ?>"></label>
+    <label class="cf-rotulo">Senha do TouchPay
+        <input type="password" name="tp_senha" required autocomplete="new-password"></label>
+    <button type="submit" class="botao" data-exige-tudo <?= $tabelas_ok ? '' : 'disabled data-travado' ?>>Conectar</button>
+</form>
 <?php endif; ?>
 
-<div class="cartao">
-    <?= cartao_cabeca('cadeado', 'Onde fica a sua senha') ?>
-    <ul class="ajuda tp-promessas">
-        <li><strong>Só neste aparelho.</strong> O e-mail e a senha do TouchPay ficam num cookie
-            criptografado no seu celular. O banco de dados do app não guarda nenhum dos dois.</li>
-        <li><strong>Ninguém lê o cookie sozinho.</strong> Ele só abre com uma chave que fica no
-            servidor, e só para o seu login do app.</li>
-        <li><strong>O servidor usa e esquece.</strong> A senha passa pelo servidor só no momento
-            de entrar no TouchPay, porque é ele quem conversa com o TouchPay.</li>
-        <li><strong>Outro aparelho pede a senha de novo.</strong> Desconectar apaga a senha deste
-            aparelho na hora.</li>
-    </ul>
-</div>
+<section class="cartao">
+    <h2>Onde fica a senha</h2>
+    <p class="gs-sub"><b>Só neste aparelho, criptografada.</b> O banco do app não guarda e-mail nem senha. Trocou de celular? Conecte de novo aqui.</p>
+    <p class="gs-sub">O servidor usa a senha só na hora de entrar no TouchPay. <a href="/config/sync">Ver como a sincronização funciona</a></p>
+</section>
 
-<div class="cartao">
-    <?= cartao_cabeca('relogio', 'Quando a loja se atualiza') ?>
-    <p class="ajuda">
-        Como a senha não fica no servidor, o app só consegue falar com o TouchPay enquanto
-        você usa o app e por cerca de uma hora depois. Nesse tempo as vendas, os preços e o
-        estoque chegam sozinhos, de poucos em poucos minutos. Com o app fechado por mais
-        tempo a atualização pausa e volta assim que você abrir — ou arraste a tela para
-        baixo para buscar na hora.
-    </p>
+<?php if ($conta): ?>
+<section class="cartao">
+    <h2>Desconectar</h2>
+    <?php if ($neste_aparelho): ?>
+    <form method="post" data-perguntar="Desconectar neste aparelho?" data-texto="A senha é apagada daqui. Seus outros aparelhos continuam conectados." data-ok="Desconectar">
+        <?= csrf_campo() ?><input type="hidden" name="acao" value="esquecer">
+        <button type="submit" class="botao botao-alt">Desconectar neste aparelho</button></form>
+    <?php endif; ?>
+    <form method="post" data-perguntar="Desligar a conta TouchPay?" data-texto="A Loja fica vazia para o seu usuário em todos os aparelhos até você conectar de novo. Nada é apagado do histórico." data-ok="Desligar conta">
+        <?= csrf_campo() ?><input type="hidden" name="acao" value="desconectar">
+        <button type="submit" class="link-perigo">Desligar a conta do meu usuário</button></form>
+</section>
+<?php endif; ?>
 </div>
+<script src="/assets/config.js?v=1" defer></script>

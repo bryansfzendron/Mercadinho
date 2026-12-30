@@ -74,6 +74,10 @@ function migracoes(): array
             'inventario_id'  => 'INT UNSIGNED NULL AFTER planograma_id',
             'inauguracao'    => 'DATE NULL AFTER inventario_id',
         ],
+        'aviso_config' => [
+            'validade_ligada' => 'TINYINT(1) NOT NULL DEFAULT 1 AFTER ligado',
+            'margem_ligada'   => 'TINYINT(1) NOT NULL DEFAULT 1 AFTER validade_ligada',
+        ],
         'loja_itens' => [
             'validade' => 'DATE NULL AFTER imagem',
         ],

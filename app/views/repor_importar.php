@@ -35,7 +35,7 @@
 <?php endif; ?>
 
 <?php if (!$pdvs): ?>
-    <p class="vazio">Nenhum ponto de venda sincronizado ainda. Puxe o espelho da loja em <a href="/config">Configurações</a>.</p>
+    <p class="vazio">Nenhum ponto de venda sincronizado ainda. Puxe o espelho da loja em <a href="/config/sync">Configurações</a>.</p>
 <?php else: ?>
     <div class="cartao">
         <h2>1. Baixe o modelo</h2>

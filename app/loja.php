@@ -959,6 +959,35 @@ function loja_pdvs_unificar(int $de, int $para): array
     ];
 }
 
+/**
+ * O que loja_pdvs_unificar() faria, em numeros e sem fazer. As regras sao as
+ * de la: custo so muda de dono quando o que fica nao tem aquela chave, e o
+ * espelho do que some e descartado se o que fica tem o proprio.
+ *
+ * @return ?array{de:array, para:array, vendas:int, total:float, primeira:?string, ultima:?string,
+ *                herda:string[], descarta:string[], datadas:int, itens:int, itens_vao:bool}
+ */
+function loja_pdvs_unificar_previa(int $de, int $para): ?array
+{
+    $pdvs = array_column(loja_pdvs_todos(), null, 'id');
+    if ($de === $para || !isset($pdvs[$de], $pdvs[$para])) {
+        return null;
+    }
+    $v = q1('SELECT COUNT(*) AS n, COALESCE(SUM(valor_total), 0) AS total, MIN(data_hora) AS primeira, MAX(data_hora) AS ultima
+               FROM vendas WHERE pdv_id = ?', [$de]);
+    $sai  = array_keys(custos_overrides_pdv($de));
+    $fica = array_keys(custos_overrides_pdv($para));
+    return [
+        'de' => $pdvs[$de], 'para' => $pdvs[$para],
+        'vendas' => (int) $v['n'], 'total' => (float) $v['total'], 'primeira' => $v['primeira'], 'ultima' => $v['ultima'],
+        'herda'     => array_values(array_diff($sai, $fica)),
+        'descarta'  => array_values(array_intersect($sai, $fica)),
+        'datadas'   => count(custos_vigencias_do($de)),
+        'itens'     => (int) $pdvs[$de]['itens'],
+        'itens_vao' => (int) $pdvs[$para]['itens'] === 0,
+    ];
+}
+
 /** Liga ou desliga um ponto de venda no app. */
 function loja_pdv_ativo(int $id, bool $ativo): void
 {
