@@ -318,7 +318,7 @@ $linhas = count($nota['itens']);
         const vt = num(form.querySelector('.vt').value);
         const vd = num(form.querySelector('.vd').value);
         const por = num(form.querySelector('.por-caixa').value);
-        const vale = num(form.querySelector('.qtd').value) > 0 && vt > 0 && vd >= 0 && vd <= vt && !(por > 0 && por < 2);
+        const vale = num(form.querySelector('.qtd').value) > 0 && vt > 0 && vd <= vt && !(por > 0 && por < 2);
         const mudou = foto(form) !== form.dataset.original;
         const d = Math.round((vt - vd - Number(form.dataset.liquidoEra)) * 100) / 100;
         form.querySelector('[data-liquido]').textContent = vale ? reais(vt - vd) : '—';
@@ -479,7 +479,7 @@ $linhas = count($nota['itens']);
                 : 'Nenhum item bate com essa busca.';
 
             // O item que estava com a camera aberta pode ter saido do filtro.
-            const dono = camera && camera.closest('li');
+            const dono = camera && camera.closest('#lista-itens > li');
             if (dono && dono.hidden) fecharCamera();
 
             try { sessionStorage.setItem(GUARDA, busca.value); } catch (e) { /* modo privado */ }

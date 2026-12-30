@@ -10,6 +10,7 @@
  * @var array  $fornecedores id => nome, os do periodo
  * @var array  $contagem     filtro => quantas
  * @var array  $achou        quantas a busca e os filtros acharam, e quanto somam
+ * @var int    $paradas_fora notas com erro ou processando fora do periodo escolhido
  * @var int    $itens_suspeitos itens que parecem caixa lancada como unidade, em todas as notas
  */
 $link = static fn (array $troca): string => '/notas?' . http_build_query(array_filter($troca + [
@@ -52,6 +53,11 @@ $filtrada = $busca !== '' || $conferir || $forn > 0;
 <?php if ($itens_suspeitos > 0): ?>
     <a class="gs-alerta" href="/notas/discrepancias"><?= icone('alerta') ?>
         <span><?= $plural($itens_suspeitos, 'item parece', 'itens parecem') ?> caixa lançada como unidade, e isso distorce o custo das vendas.</span><b>Conferir</b></a>
+<?php endif; ?>
+
+<?php if ($paradas_fora > 0): ?>
+    <a class="gs-alerta" href="/notas?p=tudo&amp;f=conferir#achar"><?= icone('alerta') ?>
+        <span><?= $plural($paradas_fora, 'nota de outro período não terminou', 'notas de outros períodos não terminaram') ?> de processar.</span><b>Conferir</b></a>
 <?php endif; ?>
 
 <?php // Buscar e filtrar caem aqui: no celular o resultado ficaria abaixo da dobra. ?>

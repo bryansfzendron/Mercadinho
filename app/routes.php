@@ -350,8 +350,10 @@ function rota_notas(array $u): void
 
     $notas = [];
     $fornecedores = [];
+    $paradas_fora = 0; // com erro ou processando, em outro periodo: a virada do mes nao pode esconde-las
     foreach ($todas as $n) {
         if (!$entre($n, $periodo['de'], $periodo['ate'])) {
+            $paradas_fora += $n['status'] !== 'ok' ? 1 : 0;
             continue;
         }
         $n['fornecedor'] = $n['loja'] !== null ? fornecedor_exibir($n['loja']) : 'Fornecedor não identificado';
@@ -393,7 +395,7 @@ function rota_notas(array $u): void
     $itens_suspeitos = array_sum($suspeitos);
 
     ver('notas_lista', compact('notas', 'resumo', 'periodos', 'p', 'periodo', 'busca', 'conferir', 'forn', 'fornecedores',
-        'ordem', 'contagem', 'achou', 'itens_suspeitos'), 'Notas');
+        'ordem', 'contagem', 'achou', 'itens_suspeitos', 'paradas_fora'), 'Notas');
 }
 
 function rota_nota_detalhe(array $u, int $id): void

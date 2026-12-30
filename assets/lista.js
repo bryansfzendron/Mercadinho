@@ -19,14 +19,17 @@
         const anotar = () => guardar(location.pathname + location.search);
         anotar();
 
-        const carregando = () => { lista.classList.add('pr-carregando'); lista.setAttribute('aria-busy', 'true'); };
+        // Ir para o endereco em que ja se esta so rola ate a ancora: a pagina nao
+        // recarrega, e o esqueleto ficaria na tela para sempre.
+        const carregando = (destino) => { if (destino.split('#')[0] === location.href.split('#')[0]) return; lista.classList.add('pr-carregando'); lista.setAttribute('aria-busy', 'true'); };
         lista.querySelectorAll('form[method="get"]').forEach((f) => {
-            f.addEventListener('submit', carregando);
+            const destino = () => f.action.split('#')[0] + '?' + new URLSearchParams(new FormData(f));
+            f.addEventListener('submit', () => carregando(destino()));
             // O campo de escolha envia com form.submit(), que nao dispara "submit".
-            f.addEventListener('change', (ev) => { if (ev.target.tagName === 'SELECT') carregando(); });
+            f.addEventListener('change', (ev) => { if (ev.target.tagName === 'SELECT') carregando(destino()); });
         });
         lista.querySelectorAll('.pr-chips a, .gs-abas a').forEach((a) => a.addEventListener('click', (ev) => {
-            if (!ev.ctrlKey && !ev.metaKey && !ev.shiftKey) carregando();
+            if (!ev.ctrlKey && !ev.metaKey && !ev.shiftKey) carregando(a.href);
         }));
         global.addEventListener('pageshow', (ev) => {
             if (ev.persisted && lista.classList.contains('pr-carregando')) location.reload();
