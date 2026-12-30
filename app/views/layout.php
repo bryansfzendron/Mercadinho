@@ -8,7 +8,9 @@ $flashes = flash_pegar();
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <?php $vitrine = str_starts_with($rota, '/empresa'); // quem compra: tema claro proprio ?>
-<?php $gestao = $usuario && $rota === '/'; // a Inicio usa o mesmo tema claro ?>
+<?php $inicio = $usuario && $rota === '/';
+      // As telas de gestao que ja usam o mesmo tema claro.
+      $gestao = $inicio || ($usuario && preg_match('#^/produtos(/\d+)?$#', $rota)); ?>
 <meta name="theme-color" content="<?= $vitrine || $gestao ? '#fff8f0' : '#071c3d' ?>">
 <title><?= e($titulo) ?> · Alpha Market</title>
 <?php // O puxar-para-atualizar pede a sincronizacao por POST, e toda rota que
@@ -27,7 +29,7 @@ $flashes = flash_pegar();
 <link rel="stylesheet" href="/assets/app.css?v=85">
 <?php if ($vitrine || $gestao): ?><link rel="stylesheet" href="/assets/vitrine.css?v=2">
 <?php endif; ?>
-<?php if ($gestao): ?><link rel="stylesheet" href="/assets/gestao.css?v=1">
+<?php if ($gestao): ?><link rel="stylesheet" href="/assets/gestao.css?v=2">
 <?php endif; ?>
 </head>
 <body<?= $gestao ? ' class="vitrine gestao"' : ($vitrine ? ' class="vitrine"' : '') ?>>
@@ -120,7 +122,7 @@ $flashes = flash_pegar();
 
 <?php // Na lojinha, quem compra nao tem login: o puxao so recarrega (estoque e conta). ?>
 <?php // A Inicio desenha o proprio #puxar, na linha da data. ?>
-<?php if (!$gestao && ($usuario || in_array($rota, ['/empresa', '/empresa/conta'], true))): ?>
+<?php if (!$inicio && ($usuario || in_array($rota, ['/empresa', '/empresa/conta'], true))): ?>
 <!-- puxar para baixo (puxar-atualizar.js) -->
 <?php $su = $usuario ? sync_ultimo_texto(sync_ultimo()) : ''; ?>
 <div id="puxar" aria-live="polite">
@@ -139,8 +141,8 @@ $flashes = flash_pegar();
 <script src="/assets/produto-vendido.js?v=1" defer></script>
 <script src="/assets/ver-mais.js?v=2" defer></script>
 <script src="/assets/filtro-direto.js?v=1" defer></script>
-<?php // inicio.js so faz algo na tela Inicio; nas outras sai fora. ?>
-<script src="/assets/inicio.js?v=5" defer></script>
+<?php // inicio.js: o menu do avatar e a tela Inicio; nas outras sai fora. ?>
+<script src="/assets/inicio.js?v=6" defer></script>
 <script src="/assets/puxar-atualizar.js?v=8" defer></script>
 <script>
 // O trilho de abas rola para o lado quando nao cabe; a aba ativa tem de

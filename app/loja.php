@@ -662,7 +662,8 @@ function loja_por_ean(?string $ean_bruto, ?int $produto_id = null): array
 
     return q(
         'SELECT li.preco_venda, li.estoque, li.reservado, li.custo_medio, li.descricao,
-                li.unidade, li.atualizado_em,
+                li.unidade, li.atualizado_em, li.pdv_id, li.externo_produto_id, li.ean, li.codigo,
+                li.minimo, li.categoria, li.imagem,
                 p.nome AS pdv, p.externo_id AS pdv_externo
            FROM loja_itens li
            JOIN loja_pdvs p ON p.id = li.pdv_id

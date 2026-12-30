@@ -497,3 +497,136 @@ function produtos_sugestoes_juntar(array $das_notas, array $da_loja, string $bus
     });
     return array_slice($lista, 0, $limite);
 }
+
+// ---------------------------------------------------------------------
+// A tela Produtos: o que esta acabando, parado ou perdendo margem
+// ---------------------------------------------------------------------
+
+/** Fator (na loja / custo) abaixo disto e margem baixa. */
+const PRODUTO_MARGEM_BAIXA = 1.80;
+/** Sem compra e sem venda ha mais dias que isto, com estoque: parado. */
+const PRODUTO_DIAS_SEM_GIRO = 30;
+const PRODUTOS_POR_PAGINA = 50;
+
+/**
+ * Junta num produto comprado o que a tela mostra dele. Funcao pura.
+ *
+ * Com um PDV escolhido, preco, estoque e alertas sao os daquele PDV; so a
+ * divergencia de preco continua olhando todos, porque um PDV sozinho nao
+ * diverge de nada.
+ *
+ * Estoque baixo segue o minimo cadastrado no TouchPay e exige ter alguma
+ * unidade: zero la nao quer dizer que acabou (item com zero continua vendendo).
+ *
+ * @param array      $p       id, ultima_compra e custo (ultimo valor pago, ou null)
+ * @param array      $lojas   uma linha por PDV: pdv_id, pdv, preco_venda, estoque, minimo
+ * @param array<int> $vendeu  PDVs em que saiu nos ultimos PRODUTO_DIAS_SEM_GIRO dias
+ */
+function produto_resumir(array $p, array $lojas, array $vendeu, int $pdv_id = 0, ?string $hoje = null): array
+{
+    $vistas = $pdv_id > 0
+        ? array_values(array_filter($lojas, static fn (array $l): bool => (int) $l['pdv_id'] === $pdv_id))
+        : $lojas;
+    $precos = static fn (array $ls): array => array_map('floatval',
+        array_filter(array_column($ls, 'preco_venda'), static fn ($v): bool => (float) $v > 0));
+
+    $preco   = $precos($vistas) ? min($precos($vistas)) : null;
+    $custo   = (float) ($p['custo'] ?? 0) > 0 ? (float) $p['custo'] : null;
+    $fator   = $preco !== null && $custo !== null ? $preco / $custo : null;
+    $estoque = array_sum(array_map('floatval', array_column($vistas, 'estoque')));
+    $saiu    = $pdv_id > 0 ? in_array($pdv_id, $vendeu, true) : (bool) $vendeu;
+    $limite  = date('Y-m-d', strtotime(($hoje ?? date('Y-m-d')) . ' -' . PRODUTO_DIAS_SEM_GIRO . ' days'));
+
+    $criticos = array_values(array_filter($vistas, static fn (array $l): bool =>
+        (float) $l['estoque'] > 0 && (float) $l['estoque'] <= (float) ($l['minimo'] ?? 0)));
+
+    return [
+        'lojas'      => $lojas,
+        'vistas'     => $vistas,
+        'preco'      => $preco,
+        'custo'      => $custo,
+        'fator'      => $fator,
+        'estoque'    => $estoque,
+        'valor'      => $estoque * ($custo ?? 0),
+        'criticos'   => $criticos,
+        'baixo'      => (bool) $criticos,
+        'parado'     => $estoque > 0 && !$saiu && substr((string) $p['ultima_compra'], 0, 10) < $limite,
+        // Duas casas, como na tela de Margens: 1,798 aparece como 1,80 e nao e baixa.
+        'margem'     => $fator !== null && round($fator, 2) < PRODUTO_MARGEM_BAIXA,
+        'divergente' => count(array_unique(array_map(static fn (float $v): string => number_format($v, 2), $precos($lojas)))) > 1,
+    ] + $p;
+}
+
+/** Os filtros da tela: chave na URL => [rotulo, campo de produto_resumir()]. */
+function produtos_filtros(): array
+{
+    return [
+        'baixo'      => ['Estoque baixo', 'baixo'],
+        'parado'     => ['Sem giro', 'parado'],
+        'margem'     => ['Margem baixa', 'margem'],
+        'divergente' => ['Preço divergente', 'divergente'],
+    ];
+}
+
+/** As ordens da tela: chave na URL => rotulo. */
+function produtos_ordens(): array
+{
+    return [
+        'compra'      => 'última compra',
+        'nome'        => 'nome (A–Z)',
+        'estoque'     => 'maior estoque',
+        'estoque_asc' => 'menor estoque',
+        'margem'      => 'maior margem',
+        'margem_asc'  => 'menor margem',
+    ];
+}
+
+/** Ordena a lista; quem nao tem o valor vai para o fim. Funcao pura. */
+function produtos_ordenar(array $lista, string $ordem): array
+{
+    if ($ordem === 'nome') {
+        usort($lista, static fn (array $a, array $b): int => normalizar_texto($a['nome']) <=> normalizar_texto($b['nome']));
+        return $lista;
+    }
+    $campo = ['estoque' => 'estoque', 'estoque_asc' => 'estoque', 'margem' => 'fator', 'margem_asc' => 'fator'][$ordem] ?? null;
+    if ($campo === null) {
+        return $lista; // ja vem do banco pela ultima compra
+    }
+    $sinal = str_ends_with($ordem, '_asc') ? 1 : -1;
+    // Fora das lojas nao e "estoque zero": nao ha o que ordenar.
+    $valor = static fn (array $p) => $p['vistas'] ? $p[$campo] : null;
+    usort($lista, static function (array $a, array $b) use ($valor, $sinal): int {
+        [$x, $y] = [$valor($a), $valor($b)];
+        return $x === null || $y === null ? ($x === null) <=> ($y === null) : $sinal * ($x <=> $y);
+    });
+    return $lista;
+}
+
+/** A foto do produto por cima das iniciais: sem foto, ou com ela fora do ar, ficam as iniciais. */
+function produto_miniatura(string $nome, ?string $imagem): string
+{
+    $palavras = preg_split('/[^\p{L}\p{N}]+/u', $nome, -1, PREG_SPLIT_NO_EMPTY) ?: ['?'];
+    $iniciais = mb_strtoupper(mb_substr($palavras[0], 0, 1) . mb_substr($palavras[1] ?? '', 0, 1));
+    return '<span class="pr-foto pr-cor-' . crc32($palavras[0]) % 5 . '" aria-hidden="true">' . e($iniciais)
+         . ($imagem ? '<img src="' . e($imagem) . '" alt="" loading="lazy" decoding="async" onerror="this.remove()">' : '') . '</span>';
+}
+
+/** "RESIDENCIAL SANTINON" -> "Santinon", para caber na linha. */
+function pdv_curto(string $nome): string
+{
+    return (string) preg_replace('/^Residencial /u', '', nome_exibir($nome));
+}
+
+/** Vendas de um produto desde uma data: o total de unidades e as mais recentes. */
+function produto_vendas(int $produto_id, ?string $ean, ?string $desde, int $limite = 10): array
+{
+    [$onde, $args] = vendas_filtro_sql(['de' => $desde]);
+    $onde .= ' AND (vi.produto_id = ?' . ($ean ? ' OR vi.ean = ?' : '') . ')';
+    array_push($args, $produto_id, ...($ean ? [$ean] : []));
+    $de = ' FROM venda_itens vi JOIN vendas v ON v.id = vi.venda_id LEFT JOIN loja_pdvs p ON p.id = v.pdv_id WHERE ' . $onde;
+    return [
+        'total'  => (float) qv('SELECT COALESCE(SUM(vi.quantidade), 0)' . $de, $args),
+        'linhas' => q('SELECT v.data_hora, p.nome AS pdv, vi.quantidade, vi.valor_total' . $de
+            . ' ORDER BY v.data_hora DESC, vi.id DESC LIMIT ' . $limite, $args),
+    ];
+}

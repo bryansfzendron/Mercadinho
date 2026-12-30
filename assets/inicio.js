@@ -2,7 +2,7 @@
  * A tela Inicio. Nenhum numero e calculado nem formatado aqui: o PHP manda
  * tudo pronto e este arquivo so escolhe o que aparece.
  *
- *  - o menu do avatar;
+ *  - o menu do avatar (em todas as telas do tema claro);
  *  - Hoje / Semana / Mes no cartao de vendas;
  *  - tocar numa barra dos sete dias mostra o valor dela;
  *  - tocar no total do mes mostra o valor inteiro;
@@ -12,12 +12,6 @@
     'use strict';
 
     const doc = global.document;
-    const tela = doc.querySelector('[data-gestao]');
-    if (!tela) return;
-
-    const todos = (sel) => Array.prototype.slice.call(tela.querySelectorAll(sel));
-    const marcar = (botoes, qual) => botoes.forEach((b) => b.setAttribute('aria-pressed', b === qual ? 'true' : 'false'));
-
     // Botao e div, e nao <details>: o movimento.js anima a altura de todo
     // <details>, e aqui o menu flutua fora do cabecalho.
     const avatar = doc.getElementById('gs-avatar');
@@ -32,6 +26,12 @@
             if (ev.key === 'Escape' && !menu.hidden) { abrir(false); avatar.focus(); }
         });
     }
+
+    const tela = doc.querySelector('[data-gestao]');
+    if (!tela) return;
+
+    const todos = (sel) => Array.prototype.slice.call(tela.querySelectorAll(sel));
+    const marcar = (botoes, qual) => botoes.forEach((b) => b.setAttribute('aria-pressed', b === qual ? 'true' : 'false'));
 
     const abas = todos('[data-aba]');
     abas.forEach((aba) => aba.addEventListener('click', () => {

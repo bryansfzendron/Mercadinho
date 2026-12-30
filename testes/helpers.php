@@ -146,8 +146,36 @@ checar('abreviacao com barra', nome_exibir('SORVETE C/ AMORA'), 'Sorvete c/ Amor
 checar('na ponta nao e ligacao', nome_exibir('VITAMINA A'), 'Vitamina A');
 checar('apostrofo e palavra com numero', nome_exibir("KIT TUC'S H2O"), "Kit Tuc's H2O");
 checar('LT e litro', nome_exibir('COCA COLA ZERO 2 LT'), 'Coca Cola Zero 2L');
+checar('todo em minusculas', nome_exibir('molho kisabor 200g billy jack'), 'Molho Kisabor 200g Billy Jack');
 checar('PDV', nome_exibir('RESIDENCIAL ITALIA'), 'Residencial Italia');
 checar('dia e mes', dia_mes_extenso('2026-12-30'), '30 de dezembro');
+
+// ---- tela Produtos: alertas de um produto ----
+$pr = ['id' => 1, 'nome' => 'Queijo', 'ultima_compra' => '2026-11-01 10:00:00', 'custo' => 10.0];
+$lj = [
+    ['pdv_id' => 3, 'pdv' => 'A', 'preco_venda' => '19.60', 'estoque' => '7.000', 'minimo' => '2.000'],
+    ['pdv_id' => 5, 'pdv' => 'B', 'preco_venda' => '17.90', 'estoque' => '1.000', 'minimo' => '2.000'],
+    ['pdv_id' => 6, 'pdv' => 'C', 'preco_venda' => '19.60', 'estoque' => '0.000', 'minimo' => '2.000'],
+];
+$r = produto_resumir($pr, $lj, [], 0, '2026-12-30');
+checar('menor preco, estoque somado e valor a custo', [$r['preco'], $r['estoque'], $r['valor']], [17.9, 8.0, 80.0]);
+checar('1,79x e margem baixa', $r['margem'], true);
+checar('preco diverge entre PDVs', $r['divergente'], true);
+checar('so B esta baixo: zero nao conta', array_column($r['criticos'], 'pdv'), ['B']);
+checar('sem venda, comprado ha mais de 30 dias: parado', $r['parado'], true);
+checar('vendeu em algum PDV: nao esta parado', produto_resumir($pr, $lj, [5], 0, '2026-12-30')['parado'], false);
+checar('compra recente nao esta parada', produto_resumir(['ultima_compra' => '2026-12-20'] + $pr, $lj, [], 0, '2026-12-30')['parado'], false);
+$r = produto_resumir($pr, $lj, [5], 3, '2026-12-30');
+checar('por PDV: preco, estoque e alerta de la', [$r['preco'], $r['estoque'], $r['baixo'], $r['margem']], [19.6, 7.0, false, false]);
+checar('por PDV: vendeu em outro, aqui esta parado', $r['parado'], true);
+checar('por PDV: a divergencia olha todos', $r['divergente'], true);
+$r = produto_resumir(['custo' => null] + $pr, [], [], 0, '2026-12-30');
+checar('fora das lojas e sem custo: sem alerta nenhum', [$r['preco'], $r['fator'], $r['baixo'], $r['parado'], $r['margem'], $r['divergente']], [null, null, false, false, false, false]);
+$l3 = [['nome' => 'b', 'vistas' => [1], 'fator' => 2.0, 'estoque' => 1.0], ['nome' => 'Á', 'vistas' => [1], 'fator' => null, 'estoque' => 5.0], ['nome' => 'c', 'vistas' => [1], 'fator' => 1.5, 'estoque' => 0.0]];
+checar('menor margem, sem fator no fim', array_column(produtos_ordenar($l3, 'margem_asc'), 'nome'), ['c', 'b', 'Á']);
+checar('maior margem, sem fator no fim', array_column(produtos_ordenar($l3, 'margem'), 'nome'), ['b', 'c', 'Á']);
+checar('nome ignora acento e caixa', array_column(produtos_ordenar($l3, 'nome'), 'nome'), ['Á', 'b', 'c']);
+checar('ultima compra mantem a ordem do banco', array_column(produtos_ordenar($l3, 'compra'), 'nome'), ['b', 'Á', 'c']);
 
 printf("\n%d passaram, %d falharam\n", $ok, $falhou);
 exit($falhou > 0 ? 1 : 0);

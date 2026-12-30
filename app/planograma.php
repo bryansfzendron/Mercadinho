@@ -930,6 +930,19 @@ function pg_aplicar(array $u, array $pdv, int $planograma_id, int $pos_id,
             pg_registrar($u, $pdv, $planograma_id, $antes['produto_id'], $antes['ean'], $antes['descricao'],
                 $novo ? 'incluir' : 'alterar', $m['campo'], $m['de'], $m['para']);
         }
+        // O espelho acompanha, como na validade: sem isto as telas mostrariam o
+        // preco velho ate a proxima coleta, logo depois de a pessoa te-lo trocado.
+        try {
+            foreach ($doPlano as $m) {
+                $coluna = ['preco' => 'preco_venda', 'critico' => 'minimo'][$m['campo']] ?? null;
+                if ($coluna !== null) {
+                    exec_sql("UPDATE loja_itens SET $coluna = ? WHERE pdv_id = ? AND externo_produto_id = ?",
+                        [$m['para'], (int) $pdv['id'], $antes['produto_id']]);
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('espelho do preco: ' . $e->getMessage());
+        }
     }
 
     if ($doEstoque) {

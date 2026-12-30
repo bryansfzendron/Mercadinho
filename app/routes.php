@@ -438,46 +438,111 @@ function rota_nota_item_excluir(array $u, int $nota_id, int $item_id): void
 
 function rota_produtos(array $u): void
 {
-    $busca = trim((string) ($_GET['q'] ?? ''));
-    // A ordem importa: o "?" do JOIN vem antes do "?" do WHERE.
-    $params = ['ok', $u['id']];
-    $filtro = '';
-    if ($busca !== '') {
-        // Nome: cada palavra vale sozinha e em qualquer ordem ("coca 2l" acha
-        // "COCA COLA 2L"). Codigo de barras: um pedaco basta ("3155" acha
-        // 7891000315507).
-        $palavras = array_values(array_filter(explode(' ', normalizar_texto($busca)), 'strlen'));
-        $nome = $palavras
-            ? '(' . implode(' AND ', array_fill(0, count($palavras), 'p.descricao_norm LIKE ?')) . ')'
-            : '0 = 1';
-        $filtro = ' AND (' . $nome . ' OR p.ean LIKE ?)';
-        foreach ($palavras as $w) {
-            $params[] = '%' . $w . '%';
-        }
-        // So quando a busca e numero: "coca 350" e nome, nao pedaco de EAN.
-        $digitos = preg_match('/^[\d\s.\-]+$/', $busca) ? so_digitos($busca) : '';
-        $params[] = $digitos !== '' ? '%' . $digitos . '%' : '__nada__';
-    }
+    $busca  = trim((string) ($_GET['q'] ?? ''));
+    $filtro = (string) ($_GET['f'] ?? '');
+    $filtro = isset(produtos_filtros()[$filtro]) ? $filtro : '';
+    $ordem  = (string) ($_GET['ordem'] ?? '');
+    $ordem  = isset(produtos_ordens()[$ordem]) ? $ordem : 'compra';
+    $mostrar = max(PRODUTOS_POR_PAGINA, (int) ($_GET['n'] ?? 0));
 
-    $produtos = q(
-        'SELECT p.id, p.ean, p.descricao, p.unidade,
-                COUNT(i.id)                       AS compras,
-                MIN(i.valor_unitario_liquido)     AS menor,
-                MAX(i.valor_unitario_liquido)     AS maior,
-                MAX(n.emissao)                    AS ultima_compra
+    $pdvs = loja_resumo();
+    $pdv_id = (int) ($_GET['pdv'] ?? 0);
+    $pdv_id = in_array($pdv_id, array_map('intval', array_column($pdvs, 'id')), true) ? $pdv_id : 0;
+
+    // Todos os comprados, sempre: o resumo do topo e as contagens dos filtros
+    // falam do conjunto inteiro, e nao da pagina que esta a vista.
+    $comprados = q(
+        'SELECT p.id, p.ean, p.descricao,
+                COUNT(i.id)    AS compras,
+                MAX(n.emissao) AS ultima_compra
            FROM produtos p
            JOIN itens i ON i.produto_id = p.id
            JOIN notas n ON n.id = i.nota_id AND n.status = ?
-          WHERE n.usuario_id = ?' . $filtro . '
-       GROUP BY p.id, p.ean, p.descricao, p.unidade
-       ORDER BY ultima_compra DESC
-          LIMIT 300',
-        $params
+          WHERE n.usuario_id = ?
+       GROUP BY p.id, p.ean, p.descricao
+       ORDER BY ultima_compra DESC',
+        ['ok', $u['id']]
     );
-    // Preco de venda e estoque da loja para a lista inteira, numa consulta so.
-    $loja = loja_por_produtos(array_column($produtos, 'id'));
+    $custos = vendas_custo_por_produto(array_column($comprados, 'id'));
 
-    ver('produtos_lista', compact('produtos', 'busca', 'loja'), 'Produtos');
+    $lojas = [];
+    foreach (q(
+        'SELECT li.produto_id, li.pdv_id, p.nome AS pdv, li.descricao, li.imagem,
+                li.preco_venda, li.estoque, li.minimo
+           FROM loja_itens li JOIN loja_pdvs p ON p.id = li.pdv_id
+          WHERE li.produto_id IS NOT NULL AND p.ativo = 1 AND ' . conta_sql('p.conta_id') . '
+       ORDER BY p.nome, li.id'
+    ) as $l) {
+        $lojas[(int) $l['produto_id']][] = $l;
+    }
+
+    [$onde, $args] = vendas_filtro_sql(['de' => date('Y-m-d', strtotime('-' . PRODUTO_DIAS_SEM_GIRO . ' days'))]);
+    $vendeu = [];
+    foreach (q('SELECT DISTINCT vi.produto_id, v.pdv_id
+                  FROM venda_itens vi JOIN vendas v ON v.id = vi.venda_id
+                 WHERE vi.produto_id IS NOT NULL AND ' . $onde, $args) as $l) {
+        $vendeu[(int) $l['produto_id']][] = (int) $l['pdv_id'];
+    }
+
+    $todos = [];
+    foreach ($comprados as $p) {
+        $id = (int) $p['id'];
+        $p['custo']  = $custos[$id] ?? null;
+        // A nota abrevia ("QJO MUSS.IPANEMA FAT"); a loja tem o nome inteiro.
+        $p['nome']   = nome_exibir((string) ($lojas[$id][0]['descricao'] ?? $p['descricao']));
+        $p['imagem'] = current(array_filter(array_column($lojas[$id] ?? [], 'imagem'))) ?: null;
+        $p = produto_resumir($p, $lojas[$id] ?? [], $vendeu[$id] ?? [], $pdv_id);
+        if ($pdv_id === 0 || $p['vistas']) {
+            $todos[] = $p;
+        }
+    }
+    $total = ['produtos' => count($todos), 'valor' => array_sum(array_column($todos, 'valor'))];
+
+    if ($busca !== '') {
+        $achados = array_flip(produtos_buscar_ids($busca));
+        $todos = array_values(array_filter($todos, static fn (array $p): bool => isset($achados[(int) $p['id']])));
+    }
+    // Quantos cada filtro mostraria com esta busca e este PDV.
+    $contagem = ['' => count($todos)];
+    foreach (produtos_filtros() as $chave => [, $campo]) {
+        $contagem[$chave] = count(array_filter(array_column($todos, $campo)));
+    }
+    if ($filtro !== '') {
+        $campo = produtos_filtros()[$filtro][1];
+        $todos = array_values(array_filter($todos, static fn (array $p): bool => $p[$campo]));
+    }
+    $achou    = count($todos);
+    $produtos = array_slice(produtos_ordenar($todos, $ordem), 0, $mostrar);
+
+    ver('produtos_lista', compact('produtos', 'busca', 'filtro', 'ordem', 'pdvs', 'pdv_id', 'total', 'contagem', 'achou'), 'Produtos');
+}
+
+/**
+ * Os produtos que a busca acha: pelo nome da nota, pelo nome da loja (que e o
+ * que a tela mostra) ou por um pedaco do codigo de barras.
+ *
+ * Nome: cada palavra vale sozinha e em qualquer ordem ("coca 2l" acha "COCA
+ * COLA 2L"). Codigo de barras: um pedaco basta ("3155" acha 7891000315507).
+ *
+ * @return int[]
+ */
+function produtos_buscar_ids(string $busca): array
+{
+    $palavras = array_values(array_filter(explode(' ', normalizar_texto($busca)), 'strlen'));
+    $termos   = array_map(static fn (string $w): string => '%' . $w . '%', $palavras);
+    $nome     = static fn (string $coluna): string => $palavras
+        ? '(' . implode(' AND ', array_fill(0, count($palavras), $coluna . ' LIKE ?')) . ')' : '0 = 1';
+    // So quando a busca e numero: "coca 350" e nome, nao pedaco de EAN.
+    $digitos = preg_match('/^[\d\s.\-]+$/', $busca) ? so_digitos($busca) : '';
+
+    return array_map('intval', array_column(q(
+        'SELECT p.id FROM produtos p
+          WHERE ' . $nome('p.descricao_norm') . ' OR p.ean LIKE ?
+             OR p.id IN (SELECT li.produto_id FROM loja_itens li JOIN loja_pdvs lp ON lp.id = li.pdv_id
+                          WHERE li.produto_id IS NOT NULL AND lp.ativo = 1 AND ' . conta_sql('lp.conta_id') . '
+                            AND ' . $nome('li.descricao') . ')',
+        [...$termos, $digitos !== '' ? '%' . $digitos . '%' : '__nada__', ...$termos]
+    ), 'id'));
 }
 
 /** Catalogo da loja: tudo que veio do TouchPay, nao so o que voce ja comprou. */
@@ -856,7 +921,11 @@ function rota_produto_detalhe(array $u, int $id): void
     // Mesma informacao que a tela de bipar mostra: por quanto a loja vende e
     // quanto tem em estoque agora.
     $loja = loja_por_ean($produto['ean'], $id);
-    ver('produto_detalhe', compact('produto', 'historico', 'stats', 'loja'), $produto['descricao']);
+    // Entradas e saidas desde a primeira compra: antes dela nao havia o que sair.
+    $desde  = substr((string) end($historico)['emissao'], 0, 10) ?: null;
+    $vendas = produto_vendas($id, $produto['ean'], $desde);
+    $nome   = nome_exibir((string) ($loja[0]['descricao'] ?? $produto['descricao']));
+    ver('produto_detalhe', compact('produto', 'historico', 'stats', 'loja', 'vendas', 'desde', 'nome'), $nome);
 }
 
 /**

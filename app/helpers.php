@@ -449,6 +449,8 @@ function nome_exibir(string $nome): string
     ];
 
     $nome = trim((string) preg_replace('/\s+/u', ' ', $nome));
+    // Todo em minusculas ("molho kisabor 200g") passa pela mesma regra.
+    $nome = preg_match('/\p{Lu}/u', $nome) ? $nome : mb_strtoupper($nome);
     // Peso e volume colados ou nao no numero: 1KG, 41,5G, 350ML. Litro fica "L".
     $nome = (string) preg_replace_callback('/(\d\s?)(KG|G|ML|MG|CM|MM|UN|UNID)(?![\p{L}\p{N}])/u',
         static fn (array $m): string => $m[1] . mb_strtolower($m[2]), $nome);
