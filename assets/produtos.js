@@ -1,10 +1,7 @@
 /*
- * Produtos: a lista e a ficha.
+ * A ficha do produto (a lista e o voltar moram em lista.js).
  *
- * Lista: "Mostrar mais" acrescenta os proximos e anota no endereco quantos
- * estao a vista, entao voltar da ficha devolve a mesma lista no mesmo lugar.
- *
- * Ficha: ajustar o preco e o estoque minimo. Nada e gravado sem o botao de
+ * Ajustar o preco e o estoque minimo. Nada e gravado sem o botao de
  * salvar, e cada loja vai pelo mesmo endpoint do Repor e das Margens
  * (/api/planograma/salvar), com o valor visto como guarda: se alguem mexeu
  * antes, o servidor recusa em vez de passar por cima.
@@ -13,78 +10,8 @@
     'use strict';
 
     const doc = global.document;
-    const LISTA = 'produtos:lista';
-    const guardar = (v) => { try { global.sessionStorage.setItem(LISTA, v); } catch (e) { /* sem storage */ } };
-    const guardado = () => { try { return global.sessionStorage.getItem(LISTA); } catch (e) { return null; } };
-
-    /* ---------------- lista ---------------- */
-    const lista = doc.querySelector('[data-produtos]');
-    if (lista) {
-        const anotar = () => guardar(location.pathname + location.search);
-        anotar();
-
-        const carregando = () => { lista.classList.add('pr-carregando'); lista.setAttribute('aria-busy', 'true'); };
-        lista.querySelectorAll('form').forEach((f) => {
-            f.addEventListener('submit', carregando);
-            // O campo de escolha envia com form.submit(), que nao dispara "submit".
-            f.addEventListener('change', (ev) => { if (ev.target.tagName === 'SELECT') carregando(); });
-        });
-        lista.querySelectorAll('.pr-chips a').forEach((a) => a.addEventListener('click', (ev) => {
-            if (!ev.ctrlKey && !ev.metaKey && !ev.shiftKey) carregando();
-        }));
-        global.addEventListener('pageshow', (ev) => {
-            if (ev.persisted && lista.classList.contains('pr-carregando')) location.reload();
-        });
-
-        const ativo = lista.querySelector('.pr-chips [aria-current]');
-        if (ativo) ativo.parentElement.scrollLeft = ativo.offsetLeft - 16;
-
-        lista.addEventListener('click', async (ev) => {
-            const botao = ev.target.closest('[data-mais] a');
-            if (!botao || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
-            ev.preventDefault();
-            if (botao.dataset.indo) return;
-            botao.dataset.indo = '1';
-            const texto = botao.textContent;
-            botao.textContent = 'Carregando…';
-            try {
-                const r = await fetch(botao.href);
-                if (!r.ok) throw new Error('HTTP ' + r.status);
-                const nova = new DOMParser().parseFromString(await r.text(), 'text/html');
-                const ul = lista.querySelector('.pr-lista');
-                const vindos = nova.querySelectorAll('.pr-lista > li');
-                if (!vindos.length) throw new Error('sem lista');
-                const tinha = ul.children.length;
-                Array.prototype.slice.call(vindos, tinha).forEach((li) => ul.appendChild(doc.adoptNode(li)));
-                history.replaceState(history.state, '', botao.href);
-                anotar();
-                lista.querySelector('[data-mais]').replaceWith(doc.adoptNode(nova.querySelector('[data-mais]')));
-                const primeiro = ul.children[tinha];
-                if (primeiro) primeiro.querySelector('a').focus({ preventScroll: true });
-            } catch (e) {
-                delete botao.dataset.indo;
-                botao.textContent = 'Não deu para carregar. Tentar de novo';
-                botao.title = texto;
-            }
-        });
-    }
-
-    /* ---------------- ficha ---------------- */
     const ficha = doc.querySelector('[data-ficha]');
     if (!ficha) return;
-
-    const voltar = ficha.querySelector('[data-voltar]');
-    const anterior = guardado();
-    if (anterior) voltar.href = anterior;
-    voltar.addEventListener('click', (ev) => {
-        // Veio direto da lista: voltar de verdade devolve tambem a rolagem.
-        const veio = doc.referrer ? new URL(doc.referrer) : null;
-        if (veio && veio.origin === location.origin && veio.pathname === '/produtos' && history.length > 1
-            && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey) {
-            ev.preventDefault();
-            history.back();
-        }
-    });
 
     const moeda = (v) => 'R$\u00a0' + v.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     const vezes = (v) => v.toFixed(2).replace('.', ',') + '×';

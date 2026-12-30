@@ -806,6 +806,38 @@ function dia_mes_extenso(string $iso): string
     return date('j', $t) . ' de ' . $meses[(int) date('n', $t) - 1];
 }
 
+/** "dezembro", do mes de uma data. Funcao pura. */
+function mes_nome(string $iso): string
+{
+    return substr(strstr(dia_mes_extenso($iso), ' de '), 4);
+}
+
+/**
+ * "WMS SUPERMERCADOS DO BRASIL LTDA" -> "WMS Supermercados do Brasil Ltda".
+ * Funcao pura. Palavra curta so de consoantes e sigla.
+ */
+function fornecedor_exibir(string $nome): string
+{
+    $sai = (string) preg_replace_callback('/(?<![\p{L}\/])[BCDFGHJKLMNPQRSTVWXZ]{2,4}(?![\p{L}\/])/ui',
+        static fn (array $m): string => in_array(mb_strtoupper($m[0]), ['LTDA', 'DR', 'SR'], true) ? $m[0] : mb_strtoupper($m[0]),
+        nome_exibir($nome));
+    return (string) preg_replace(['~\bs/a\b~i', '~\bs\.a\b~i'], ['S/A', 'S.A'], $sai);
+}
+
+/** A unidade que a nota abreviou, por extenso ou no curto que se le: "UND9" -> "un". Funcao pura. */
+function unidade_exibir(?string $un): string
+{
+    static $nomes = [
+        '' => 'un', 'UND' => 'un', 'UNID' => 'un', 'PC' => 'pct', 'PCT' => 'pct', 'PT' => 'emb', 'AM' => 'emb',
+        'CX' => 'cx', 'CXA' => 'cx', 'CXT' => 'cx', 'GF' => 'garrafa', 'GFA' => 'garrafa', 'LA' => 'lata', 'LT' => 'lata',
+        'FR' => 'frasco', 'FRA' => 'frasco', 'PTE' => 'pote', 'CRT' => 'cartela', 'JGO' => 'jogo', 'FD' => 'fardo', 'FDO' => 'fardo',
+        'DZ' => 'dúzia', 'BDJ' => 'bandeja', 'BJ' => 'bandeja', 'SC' => 'saco', 'GL' => 'galão',
+    ];
+    // O WMS cola um digito no fim: "PCT9", "CXT8". So um numero nao diz nada.
+    $u = rtrim(mb_strtoupper(trim((string) $un)), '0123456789');
+    return $nomes[$u] ?? mb_strtolower($u);
+}
+
 /** "2026-10-03" -> "3 de out. de 2026". Funcao pura. */
 function data_curta_extenso(string $iso): string
 {

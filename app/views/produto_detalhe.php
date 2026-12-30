@@ -23,8 +23,6 @@ $pago    = (float) ($stats['ultimo'] ?? 0);
 $estoque = array_sum(array_map('floatval', array_column($loja, 'estoque')));
 $imagem  = current(array_filter(array_column($loja, 'imagem'))) ?: null;
 $categoria = current(array_filter(array_column($loja, 'categoria'))) ?: null;
-// "UND9" e como algumas notas mandam a unidade.
-$unidade = static fn (?string $un): string => rtrim((string) $un, '0123456789') ?: 'un';
 $fator   = static fn (float $v): string => fator_fmt($v, $pago) . '×';
 $ajustaveis = conta_pode_touchpay()
     ? array_values(array_filter($loja, static fn (array $l): bool => $l['preco_venda'] !== null && (int) $l['externo_produto_id'] > 0))
@@ -174,14 +172,14 @@ foreach ($historico as $h) {
 <section class="cartao<?= $recolhe ? ' recolhivel' : '' ?>">
     <h2>Compras</h2>
     <?php if (($stats['n'] ?? 0) > 1): ?><p class="gs-sub">Menor <?= moeda($stats['min']) ?> · maior <?= moeda($stats['max']) ?> · média <?= moeda($stats['media']) ?></p><?php endif; ?>
-    <p class="gs-sub">Custo por <?= e(mb_strtolower($unidade($produto['unidade']))) ?>, já com os descontos da nota.</p>
+    <p class="gs-sub">Custo por <?= e(unidade_exibir($produto['unidade'])) ?>, já com os descontos da nota.</p>
     <ul class="pr-mov">
         <?php foreach ($historico as $k => $h): ?>
             <li class="<?= $recolhe && $k >= LISTA_A_VISTA ? 'extra' : '' ?>"><a href="/notas/<?= (int) $h['nota_id'] ?>">
-                <span><b><?= data_fmt($h['emissao']) ?></b> · <?= $h['origem'] === 'manual' ? 'Manual' : 'NF-e' ?></span>
+                <span><b><?= data_fmt($h['emissao']) ?></b> · <?= $h['origem'] === 'manual' ? 'Manual' : 'NFC-e' ?></span>
                 <b><?= moeda($h['valor_unitario_liquido']) ?></b>
-                <small><?= e($h['loja'] ?? 'Sem fornecedor') ?></small>
-                <small><?= qtd_fmt($h['quantidade']) ?> <?= e(mb_strtolower($unidade($h['unidade']))) ?> = <?= moeda($h['valor_total_liquido']) ?></small>
+                <small><?= e(isset($h['loja']) ? fornecedor_exibir($h['loja']) : 'Sem fornecedor') ?></small>
+                <small><?= qtd_fmt($h['quantidade']) ?> <?= e(unidade_exibir($h['unidade'])) ?> = <?= moeda($h['valor_total_liquido']) ?></small>
                 <?php if ((float) $h['desconto'] > 0): ?><small class="pr-inteira">Com desconto; sem ele seria <?= moeda($h['valor_total']) ?></small><?php endif; ?>
                 <?php if ($h['preco_caixa'] !== null): ?>
                     <small class="pr-inteira"><?php if ($h['como_caixa']): ?><?= qtd_fmt($h['por_caixa']) ?> un. por caixa · <?= moeda($h['preco_unidade']) ?> a unidade<?php else: ?>veio em caixa com <?= qtd_fmt($h['por_caixa']) ?> · <?= moeda($h['preco_caixa']) ?> a caixa<?php endif; ?></small>
@@ -222,8 +220,8 @@ foreach ($historico as $h) {
     <h2>Cadastro</h2>
     <dl class="gs-conta pr-cadastro">
         <div><dt>Categoria</dt><dd><?= $categoria ? e(nome_exibir((string) $categoria)) : '—' ?></dd></div>
-        <div><dt>Último fornecedor</dt><dd><?= e($historico[0]['loja'] ?? '—') ?></dd></div>
-        <div><dt>Unidade na nota</dt><dd><?= e($unidade($produto['unidade'])) ?></dd></div>
+        <div><dt>Último fornecedor</dt><dd><?= e(isset($historico[0]['loja']) ? fornecedor_exibir($historico[0]['loja']) : '—') ?></dd></div>
+        <div><dt>Unidade na nota</dt><dd><?= e(unidade_exibir($produto['unidade'])) ?></dd></div>
     </dl>
     <?php if (!$produto['ean']): ?>
         <form method="post" action="/produtos/<?= (int) $produto['id'] ?>/ean" class="linha-form">
@@ -235,4 +233,5 @@ foreach ($historico as $h) {
     <?php endif; ?>
 </section>
 </div>
-<script src="/assets/produtos.js?v=1" defer></script>
+<script src="/assets/lista.js?v=1" defer></script>
+<script src="/assets/produtos.js?v=2" defer></script>

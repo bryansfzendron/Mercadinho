@@ -1,5 +1,8 @@
 <?php
-/** @var array $nota @var int $discrepancias itens desta nota que parecem caixa como unidade */
+/**
+ * @var array $nota @var int $discrepancias itens desta nota que parecem caixa como unidade
+ * @var string $fornecedor @var string $numero @var array $selo @var array $grupos de nota_itens_agrupar()
+ */
 
 /**
  * Quantidade num <input> de correcao: vírgula decimal e SEM separador de
@@ -59,208 +62,204 @@ $como_nota = static function (array $i): array {
 // Filtro so aparece quando ha rolagem para valer: numa nota de feira com tres
 // linhas ele seria mais um campo para ignorar.
 $vale_filtrar = count($nota['itens']) >= 8;
+
+/** "7 un × R$ 1,99", ou a caixa e a unidade quando a caixa foi aberta. */
+$conta = static function (array $i) use ($como_nota): string {
+    $cx = $como_nota($i);
+    return ($cx['aberta'] ? qtd_fmt($cx['qtd']) . ' ' . unidade_exibir($cx['unidade']) . ' × ' . moeda($cx['preco_caixa']) . ' · ' : '')
+         . qtd_fmt($i['quantidade']) . ' ' . unidade_exibir($i['unidade']) . ' × ' . moeda($i['valor_unitario_liquido']);
+};
+/** O valor pago, com o bruto riscado em cima e o desconto quando houve. */
+$valor = static fn (float $bruto, float $desconto, float $liquido): string => '<span class="nt-pago">'
+    . ($desconto > 0 ? '<s aria-label="Bruto ' . moeda($bruto) . '">' . moeda($bruto) . '</s>' : '') . '<strong>' . moeda($liquido) . '</strong>'
+    . ($desconto > 0 ? '<small>Desconto −' . moeda($desconto) . '</small>' : '') . '</span>';
+
+/** O editor de uma linha: fechado, e so grava pelo botao de salvar. */
+$editor = static function (array $i) use ($nota, $qtd_campo, $como_nota): void {
+    $iid = (int) $i['id'];
+    $cx  = $como_nota($i);
 ?>
-<a class="voltar" href="/notas">‹ Notas</a>
+    <details class="item-editor">
+        <summary>Editar item</summary>
+        <form method="post" action="/notas/<?= (int) $nota['id'] ?>/itens/<?= $iid ?>"
+              class="form-item" data-liquido-era="<?= e(number_format((float) $i['valor_total_liquido'], 2, '.', '')) ?>">
+            <?= csrf_campo() ?>
 
-<div class="cartao">
-    <div class="cartao-cabeca">
-        <span class="cartao-icone"><?= icone('nota') ?></span>
-        <div class="cartao-cabeca-texto">
-            <h1 class="sem-topo titulo-cartao"><?= e($nota['loja'] ?? 'Sem loja identificada') ?></h1>
-            <p class="meta sem-margem"><?= e(trim(cnpj_fmt($nota['cnpj']) . ' · ' . trim(($nota['municipio'] ?? '') . ' ' . ($nota['uf'] ?? '')), ' ·')) ?></p>
-        </div>
-    </div>
-    <div class="destaque">
-        <strong><?= moeda($nota['valor_total']) ?></strong>
-        <span><?= data_fmt($nota['emissao'], true) ?> · <?= count($nota['itens']) ?> itens</span>
-    </div>
-    <?= mais_inicio('Ver detalhes da nota', 'Esconder detalhes') ?>
-        <dl class="dados dados-grandes">
-            <div><dt>Número</dt><dd><?= e($nota['numero'] ?: '-') ?> / série <?= e($nota['serie'] ?: '-') ?></dd></div>
-            <div><dt>Produtos</dt><dd><?= moeda($nota['valor_produtos']) ?></dd></div>
-            <div><dt>Desconto</dt><dd><?= moeda($nota['desconto_total']) ?></dd></div>
-            <div><dt>Origem</dt><dd><?= e($nota['origem']) ?></dd></div>
-        </dl>
-        <?php if ($nota['chave']): ?>
-            <p class="chave"><?= e($nota['chave']) ?></p>
-        <?php endif; ?>
-    <?= mais_fim() ?>
-    <?php if ($nota['status'] === 'erro' && $nota['erro_msg']): ?>
-        <div class="aviso aviso-erro"><?= e($nota['erro_msg']) ?></div>
+            <label>Descrição
+                <input type="text" name="descricao" required maxlength="255"
+                       value="<?= e($i['descricao_original']) ?>">
+            </label>
+
+            <div class="duas">
+                <label>Código de barras
+                    <input type="text" name="ean" class="campo-ean" inputmode="numeric"
+                           value="<?= e($cx['ean']) ?>"
+                           placeholder="o que veio na nota">
+                </label>
+                <button type="button" class="botao botao-alt bipar">Bipar</button>
+            </div>
+
+            <div class="tres">
+                <label>Quantidade
+                    <input type="text" name="quantidade" class="qtd" inputmode="decimal"
+                           value="<?= e($qtd_campo($cx['qtd'])) ?>">
+                </label>
+                <label>Unidade
+                    <input type="text" class="un" maxlength="10" value="<?= e(unidade_exibir($cx['unidade'])) ?>">
+                <?php // O codigo da nota ("UND9") so e trocado se a pessoa mexer na unidade. ?>
+                <input type="hidden" name="unidade" value="<?= e($cx['unidade']) ?>" data-cru="<?= e($cx['unidade']) ?>">
+                </label>
+                <label>Bruto R$
+                    <input type="text" name="valor_total" class="vt" inputmode="decimal"
+                           value="<?= number_format((float) $i['valor_total'], 2, ',', '') ?>">
+                </label>
+            </div>
+
+            <label>Desconto R$
+                <input type="text" name="desconto" class="vd" inputmode="decimal"
+                       value="<?= number_format((float) $i['desconto'], 2, ',', '') ?>">
+            </label>
+
+            <?php // A caixa nao e aberta no cliente: quem multiplica e o
+                  // servidor, e o formulario continua falando da caixa.
+                  // Vazio fecha de novo. ?>
+            <fieldset class="caixa-aberta">
+                <legend>Veio caixa? Vende por unidade</legend>
+                <label>Unidades por caixa
+                    <input type="text" name="por_caixa" class="por-caixa" inputmode="numeric"
+                           value="<?= $cx['aberta'] ? e($qtd_campo($cx['por'])) : '' ?>"
+                           placeholder="12">
+                </label>
+                <div class="duas">
+                    <label>Código da unidade
+                        <input type="text" name="ean_unidade" class="campo-ean-un" inputmode="numeric"
+                               value="<?= e($cx['ean_un']) ?>"
+                               placeholder="o que você bipa na prateleira">
+                    </label>
+                    <button type="button" class="botao botao-alt bipar-un">Bipar</button>
+                </div>
+            </fieldset>
+
+            <p class="nt-liquido">Líquido (bruto − desconto): <strong data-liquido></strong></p>
+            <p class="previa" aria-live="polite"></p>
+            <p class="nt-impacto" data-impacto aria-live="polite"></p>
+
+            <button type="submit" class="botao" disabled>Salvar item</button>
+            <button type="button" class="botao botao-alt" data-cancelar>Cancelar</button>
+        </form>
+
+        <?php // Form proprio: <form> nao aninha dentro de <form>.
+              // A confirmacao nomeia o item, entao vem por data- e nao
+              // por onsubmit: escapar descricao para dentro de JS inline
+              // e onde esse tipo de coisa quebra. ?>
+        <form method="post" class="acao-linha"
+              action="/notas/<?= (int) $nota['id'] ?>/itens/<?= $iid ?>/excluir"
+              data-confirma="Tirar &quot;<?= e($i['descricao_original']) ?>&quot; desta nota?">
+            <?= csrf_campo() ?>
+            <button type="submit" class="link-perigo">Remover item da nota</button>
+        </form>
+    </details>
+<?php
+};
+$linhas = count($nota['itens']);
+?>
+<div class="pr pr-ficha">
+<a class="voltar" href="/notas" data-voltar>← Notas</a>
+
+<header class="nt-cabeca">
+    <h1><?= e($fornecedor) ?></h1>
+    <p><?= e(implode(' · ', array_filter([$numero, $nota['emissao'] ? data_fmt($nota['emissao'], true) : 'Lançada em ' . data_fmt($nota['criado_em'], true)]))) ?></p>
+    <?php $onde = implode('/', array_filter([nome_exibir((string) $nota['municipio']), $nota['uf']])); ?>
+    <?php if ($nota['cnpj'] || $onde !== ''): ?><p><?= e(implode(' · ', array_filter([$nota['cnpj'] ? 'CNPJ ' . cnpj_fmt($nota['cnpj']) : '', $onde]))) ?></p><?php endif; ?>
+    <p class="pr-selos"><span class="pr-selo nt-<?= $selo['chave'] ?>"><?= $selo['rotulo'] ?></span></p>
+</header>
+
+<section class="cartao nt-total">
+    <span>Total da nota</span>
+    <strong><?= $nota['valor_total'] !== null ? moeda($nota['valor_total']) : '—' ?></strong>
+    <p>Produtos <?= moeda($nota['valor_produtos']) ?> · Descontos <?= (float) $nota['desconto_total'] > 0 ? '−' : '' ?><?= moeda($nota['desconto_total']) ?> · <?= $linhas ?> <?= $linhas === 1 ? 'linha' : 'linhas' ?></p>
+    <?php if ($nota['chave'] || $nota['serie']): ?>
+        <?= mais_inicio('Ver série e chave de acesso', 'Esconder') ?>
+        <?php if ($nota['serie']): ?><p>Série <?= e($nota['serie']) ?></p><?php endif; ?>
+        <?php if ($nota['chave']): ?><p class="nt-chave"><span class="mono"><?= e(trim(chunk_split((string) $nota['chave'], 4, ' '))) ?></span>
+            <button type="button" class="vt-link" data-copiar="<?= e($nota['chave']) ?>" aria-label="Copiar chave de acesso">Copiar</button></p><?php endif; ?>
+        <?= mais_fim() ?>
     <?php endif; ?>
-
-    <?php if (in_array($nota['status'], ['pendente', 'processando'], true)): ?>
-        <div class="aviso aviso-info">
-            Esta nota está <?= e($nota['status']) ?> desde <?= data_fmt($nota['criado_em'], true) ?>.
-            Se travou, remova para poder escanear o cupom de novo.
-        </div>
-    <?php endif; ?>
-
     <?php if ($nota['status'] === 'ok' && $nota['itens']): ?>
-        <p><a class="botao botao-grande" href="/notas/<?= (int) $nota['id'] ?>/repor">⇪ Repor itens</a></p>
+        <a class="botao" href="/notas/<?= (int) $nota['id'] ?>/repor">Repor itens na loja</a>
     <?php endif; ?>
+</section>
 
-    <form method="post" action="/notas/<?= (int) $nota['id'] ?>/excluir"
-          onsubmit="return confirm('Remover esta nota e todos os seus itens?');">
-        <?= csrf_campo() ?>
-        <button type="submit" class="botao botao-perigo">Remover nota</button>
-    </form>
-</div>
-
-<?php if ($discrepancias > 0): ?>
+<?php if ($nota['status'] === 'erro' && $nota['erro_msg']): ?>
+    <div class="aviso aviso-erro"><?= e($nota['erro_msg']) ?></div>
+<?php endif; ?>
+<?php if (in_array($nota['status'], ['pendente', 'processando'], true)): ?>
     <div class="aviso aviso-info">
-        <?= (int) $discrepancias ?> item(ns) desta nota parece(m) caixa lançada como unidade.
-        <a href="/notas/discrepancias?nota=<?= (int) $nota['id'] ?>">Conferir</a>
+        Esta nota está <?= e($nota['status']) ?> desde <?= data_fmt($nota['criado_em'], true) ?>.
+        Se travou, remova para poder escanear o cupom de novo.
     </div>
 <?php endif; ?>
-
-<div class="cartao">
-<?= cartao_cabeca('lista', 'Itens', count($nota['itens']) . ' item(ns) nesta nota') ?>
-<?php if ($nota['itens']): ?>
-    <?= mais_inicio('Comprou a caixa e vende a unidade?', 'Esconder') ?>
-        <p class="ajuda">
-            Abra <strong>Corrigir item</strong>, bipe o código da unidade e diga quantas vêm
-            na caixa. A caixa continua com o código e o preço dela, e a unidade ganha o
-            seu — o valor pago fica igual.
-        </p>
-    <?= mais_fim() ?>
+<?php if ($discrepancias > 0): ?>
+    <a class="gs-alerta" href="/notas/discrepancias?nota=<?= (int) $nota['id'] ?>"><?= icone('alerta') ?>
+        <span><?= (int) $discrepancias ?> <?= $discrepancias === 1 ? 'item desta nota parece' : 'itens desta nota parecem' ?> caixa lançada como unidade.</span><b>Conferir</b></a>
 <?php endif; ?>
 
+<?php if ($nota['itens']): ?>
+<section class="nt-itens">
+    <h2>Itens</h2>
+    <p class="gs-sub"><?= count($grupos) ?> <?= count($grupos) === 1 ? 'produto' : 'produtos' ?><?= count($grupos) < $linhas ? ' em ' . $linhas . ' linhas da nota' : '' ?></p>
 <?php if ($vale_filtrar): ?>
-    <div class="vf-linha itens-busca">
+    <div class="pr-busca itens-busca">
         <label class="vf-busca"><?= icone('busca') ?>
-            <input type="search" id="busca-itens" class="busca-itens"
+            <input type="search" id="busca-itens"
                    placeholder="Filtrar por nome ou código" aria-controls="lista-itens" aria-label="Filtrar itens"
                    autocomplete="off" autocorrect="off" spellcheck="false">
         </label>
     </div>
-    <p class="ajuda" id="busca-conta" aria-live="polite" hidden></p>
+    <p class="gs-sub" id="busca-conta" aria-live="polite" hidden></p>
 <?php endif; ?>
 
-<ul class="lista" id="lista-itens">
-    <?php foreach ($nota['itens'] as $i): $iid = (int) $i['id']; ?>
-        <?php $barras = codigo_barras_svg($i['produto_ean'] ?? null); $cx = $como_nota($i); ?>
-        <li id="item-<?= $iid ?>" data-busca="<?= e($chave_busca($i)) ?>">
-            <a href="<?= $i['produto_id'] ? '/produtos/' . (int) $i['produto_id'] : '#' ?>">
-                <div class="linha-topo">
-                    <span class="forte"><?= e($i['descricao_original']) ?></span>
-                    <span class="valor">
-                        <?php if ((float) $i['desconto'] > 0): ?>
-                            <s class="riscado"><?= moeda($i['valor_total']) ?></s>
-                        <?php endif; ?>
-                        <?= moeda($i['valor_total_liquido']) ?>
-                    </span>
-                </div>
-                <div class="linha-baixo">
-                    <span>
-                        <?php if ($cx['aberta']): ?>
-                            <?= qtd_fmt($cx['qtd']) ?> <?= e($cx['unidade']) ?>
-                            × <?= moeda($cx['preco_caixa']) ?> ·
-                        <?php endif; ?>
-                        <?= qtd_fmt($i['quantidade']) ?> <?= e($i['unidade'] ?: 'un') ?>
-                        × <?= moeda($i['valor_unitario_liquido']) ?>
-                        <?php if ((float) $i['desconto'] > 0): ?>
-                            · desconto <?= moeda($i['desconto']) ?>
-                        <?php endif; ?>
-                    </span>
-                    <?php // Com o simbolo desenhado embaixo, repetir o numero aqui so
-                          // faria barulho: o proprio codigo de barras ja o escreve. ?>
-                    <?php if (!$barras): ?>
-                        <span class="mono">
-                            <?= $i['produto_ean'] ? e($i['produto_ean']) : 'sem GTIN' ?>
-                        </span>
-                    <?php endif; ?>
-                </div>
-                <?php if ($barras): ?>
-                    <div class="barras"><?= $barras ?></div>
-                <?php endif; ?>
-                <?php if ($cx['aberta'] && $i['caixa_produto_id'] !== null): ?>
-                    <div class="linha-baixo">
-                        <span class="ajuda">caixa com <?= qtd_fmt($cx['por']) ?></span>
-                        <span class="mono"><?= $cx['ean'] !== '' ? e($cx['ean']) : 'caixa sem GTIN' ?></span>
-                    </div>
-                <?php endif; ?>
-            </a>
-
-            <details class="item-editor">
-                <summary>Corrigir item</summary>
-                <form method="post" action="/notas/<?= (int) $nota['id'] ?>/itens/<?= $iid ?>"
-                      class="form-item">
-                    <?= csrf_campo() ?>
-
-                    <label>Descrição
-                        <input type="text" name="descricao" required maxlength="255"
-                               value="<?= e($i['descricao_original']) ?>">
-                    </label>
-
-                    <div class="duas">
-                        <label>Código de barras
-                            <input type="text" name="ean" class="campo-ean" inputmode="numeric"
-                                   value="<?= e($cx['ean']) ?>"
-                                   placeholder="o que veio na nota">
-                        </label>
-                        <button type="button" class="botao botao-alt bipar">Bipar</button>
-                    </div>
-
-                    <div class="tres">
-                        <label>Quantidade
-                            <input type="text" name="quantidade" class="qtd" inputmode="decimal"
-                                   value="<?= e($qtd_campo($cx['qtd'])) ?>">
-                        </label>
-                        <label>Unidade
-                            <input type="text" name="unidade" maxlength="10"
-                                   value="<?= e($cx['unidade']) ?>">
-                        </label>
-                        <label>Total pago R$
-                            <input type="text" name="valor_total" class="vt" inputmode="decimal"
-                                   value="<?= number_format((float) $i['valor_total'], 2, ',', '') ?>">
-                        </label>
-                    </div>
-
-                    <label>Desconto R$
-                        <input type="text" name="desconto" class="vd" inputmode="decimal"
-                               value="<?= number_format((float) $i['desconto'], 2, ',', '') ?>">
-                    </label>
-
-                    <?php // A caixa nao e aberta no cliente: quem multiplica e o
-                          // servidor, e o formulario continua falando da caixa.
-                          // Vazio fecha de novo. ?>
-                    <fieldset class="caixa-aberta">
-                        <legend>Veio caixa? Vende por unidade</legend>
-                        <label>Unidades por caixa
-                            <input type="text" name="por_caixa" class="por-caixa" inputmode="numeric"
-                                   value="<?= $cx['aberta'] ? e($qtd_campo($cx['por'])) : '' ?>"
-                                   placeholder="12">
-                        </label>
-                        <div class="duas">
-                            <label>Código da unidade
-                                <input type="text" name="ean_unidade" class="campo-ean-un" inputmode="numeric"
-                                       value="<?= e($cx['ean_un']) ?>"
-                                       placeholder="o que você bipa na prateleira">
-                            </label>
-                            <button type="button" class="botao botao-alt bipar-un">Bipar</button>
-                        </div>
-                    </fieldset>
-
-                    <p class="previa" aria-live="polite"></p>
-
-                    <button type="submit" class="botao">Salvar item</button>
-                </form>
-
-                <?php // Form proprio: <form> nao aninha dentro de <form>.
-                      // A confirmacao nomeia o item, entao vem por data- e nao
-                      // por onsubmit: escapar descricao para dentro de JS inline
-                      // e onde esse tipo de coisa quebra. ?>
-                <form method="post" class="acao-linha"
-                      action="/notas/<?= (int) $nota['id'] ?>/itens/<?= $iid ?>/excluir"
-                      data-confirma="Tirar &quot;<?= e($i['descricao_original']) ?>&quot; desta nota?">
-                    <?= csrf_campo() ?>
-                    <button type="submit" class="link-perigo">remover item da nota</button>
-                </form>
-            </details>
+<ul class="nt-linhas" id="lista-itens">
+    <?php foreach ($grupos as $g): $i = $g['linhas'][0]; $varias = count($g['linhas']) > 1; $cx = $como_nota($i); ?>
+        <li class="cartao" <?= $varias ? '' : 'id="item-' . (int) $i['id'] . '"' ?> data-busca="<?= e(implode(' ', array_map($chave_busca, $g['linhas']))) ?>">
+            <<?= $i['produto_id'] ? 'a href="/produtos/' . (int) $i['produto_id'] . '"' : 'div' ?> class="nt-item">
+                <span class="nt-nome"><?= e(nome_exibir((string) $i['descricao_original'])) ?></span>
+                <?= $valor($g['bruto'], $g['desconto'], $g['liquido']) ?>
+                <span class="nt-conta"><?= $varias ? qtd_fmt($g['quantidade']) . ' ' . e(unidade_exibir($i['unidade'])) . ' em ' . count($g['linhas']) . ' linhas' : e($conta($i)) ?></span>
+                <span class="nt-codigo"><?= $i['produto_ean'] ? e($i['produto_ean']) : 'sem código de barras' ?><?php if ($cx['aberta'] && $i['caixa_produto_id'] !== null): ?> · caixa com <?= qtd_fmt($cx['por']) ?>: <?= $cx['ean'] !== '' ? e($cx['ean']) : 'sem código' ?><?php endif; ?></span>
+                <?php if ($g['homonimo']): ?><span class="nt-conta">Mesmo nome de outro item, com código diferente.</span><?php endif; ?>
+            </<?= $i['produto_id'] ? 'a' : 'div' ?>>
+            <?php if ($varias): ?>
+                <details class="nt-grupo">
+                    <summary>Ver e editar as <?= count($g['linhas']) ?> linhas</summary>
+                    <ul>
+                        <?php foreach ($g['linhas'] as $x): ?>
+                            <li id="item-<?= (int) $x['id'] ?>">
+                                <div class="nt-item"><span class="nt-conta"><?= $x['item_num'] ? 'Linha ' . (int) $x['item_num'] . ' · ' : '' ?><?= e($conta($x)) ?></span><?= $valor((float) $x['valor_total'], (float) $x['desconto'], (float) $x['valor_total_liquido']) ?></div>
+                                <?php $editor($x); ?>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                </details>
+            <?php else: $editor($i); endif; ?>
         </li>
     <?php endforeach; ?>
 </ul>
+<?= mais_inicio('Comprou a caixa e vende a unidade?', 'Esconder') ?>
+    <p class="gs-sub">
+        Abra <strong>Editar item</strong>, bipe o código da unidade e diga quantas vêm
+        na caixa. A caixa continua com o código e o preço dela, e a unidade ganha o
+        seu — o valor pago fica igual.
+    </p>
+<?= mais_fim() ?>
+</section>
+<?php endif; ?>
+
+<form method="post" action="/notas/<?= (int) $nota['id'] ?>/excluir"
+      onsubmit="return confirm('Remover esta nota e todos os seus itens?');">
+    <?= csrf_campo() ?>
+    <button type="submit" class="botao botao-perigo">Remover nota</button>
+</form>
 </div>
 
 <?php if ($nota['itens']): ?>
@@ -288,7 +287,7 @@ $vale_filtrar = count($nota['itens']) >= 8;
         const qtd = num(form.querySelector('.qtd').value);
         const vt  = num(form.querySelector('.vt').value);
         const vd  = Math.min(Math.max(num(form.querySelector('.vd').value), 0), vt);
-        const un  = (form.querySelector('[name="unidade"]').value || 'un').trim();
+        const un  = (form.querySelector('.un').value || 'un').trim();
         const por = num(form.querySelector('.por-caixa').value);
         const p   = form.querySelector('.previa');
 
@@ -304,9 +303,30 @@ $vale_filtrar = count($nota['itens']) >= 8;
         let txt = qtdTxt(qtd) + ' ' + un + ' × ' + brl((vt - vd) / qtd) + ' = ' + brl(vt - vd) + ' pagos';
         // Caixa aberta: o mesmo total, dividido pelas unidades de dentro.
         if (por >= 2) {
-            txt += ' · ' + qtdTxt(qtd * por) + ' UN × ' + brl((vt - vd) / (qtd * por));
+            txt += ' · ' + qtdTxt(qtd * por) + ' un × ' + brl((vt - vd) / (qtd * por));
         }
         p.textContent = txt;
+    }
+
+    // O que muda no total da nota, antes de salvar. O servidor faz a mesma
+    // conta: o cabecalho anda pela diferenca do liquido deste item.
+    const TOTAL = <?= json_encode((float) $nota['valor_total']) ?>;
+    const reais = (v) => 'R$\u00a0' + v.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const foto = (form) => JSON.stringify(Array.from(new FormData(form)).filter((c) => c[0] !== '_csrf'));
+
+    function impacto(form) {
+        const vt = num(form.querySelector('.vt').value);
+        const vd = num(form.querySelector('.vd').value);
+        const por = num(form.querySelector('.por-caixa').value);
+        const vale = num(form.querySelector('.qtd').value) > 0 && vt > 0 && vd >= 0 && vd <= vt && !(por > 0 && por < 2);
+        const mudou = foto(form) !== form.dataset.original;
+        const d = Math.round((vt - vd - Number(form.dataset.liquidoEra)) * 100) / 100;
+        form.querySelector('[data-liquido]').textContent = vale ? reais(vt - vd) : '—';
+        form.querySelector('[data-impacto]').textContent = vd > vt ? 'O desconto não pode passar do bruto.'
+            : !mudou || !vale ? ''
+            : d === 0 ? 'O total da nota não muda: ' + reais(TOTAL) + '.'
+            : 'Total da nota: ' + reais(TOTAL) + ' → ' + reais(Math.max(0, TOTAL + d)) + '.';
+        form.querySelector('[type="submit"]').disabled = !mudou || !vale;
     }
 
     function caixaCamera() {
@@ -372,8 +392,21 @@ $vale_filtrar = count($nota['itens']) >= 8;
     }
 
     document.querySelectorAll('.form-item').forEach((form) => {
-        form.addEventListener('input', () => recalcular(form));
-        recalcular(form);
+        form.dataset.original = foto(form);
+        const ver = () => {
+            const un = form.querySelector('.un');
+            const cru = form.querySelector('[name="unidade"]');
+            cru.value = un.value === un.defaultValue ? cru.dataset.cru : un.value;
+            recalcular(form); impacto(form);
+        };
+        form.addEventListener('input', ver);
+        ver();
+        form.querySelector('[data-cancelar]').addEventListener('click', () => {
+            form.reset();
+            ver();
+            // Pelo summary, para fechar com a mesma animacao de abrir.
+            form.closest('details').querySelector('summary').click();
+        });
 
         form.querySelector('.bipar').addEventListener('click',
             () => ligarCamera(form.querySelector('.campo-ean')));
@@ -394,6 +427,18 @@ $vale_filtrar = count($nota['itens']) >= 8;
     window.addEventListener('pagehide', () => { clearTimeout(ocioso); fecharCamera(); });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) { clearTimeout(ocioso); fecharCamera(); }
+    });
+
+    // Voltar de um "Salvar" cai no item: se ele mora num grupo, abre o grupo.
+    const doAlvo = location.hash.startsWith('#item-') && document.querySelector(location.hash);
+    const grupo = doAlvo && doAlvo.closest('.nt-grupo');
+    if (grupo) { grupo.open = true; doAlvo.scrollIntoView({ block: 'center' }); }
+
+    const copiar = document.querySelector('[data-copiar]');
+    if (copiar) copiar.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(copiar.dataset.copiar); copiar.textContent = 'Copiada'; }
+        catch (e) { copiar.textContent = 'Não copiou'; }
+        setTimeout(() => { copiar.textContent = 'Copiar'; }, 2000);
     });
 
     // Remover item pede confirmacao nomeando o item.
@@ -430,7 +475,7 @@ $vale_filtrar = count($nota['itens']) >= 8;
 
             conta.hidden = termos.length === 0;
             conta.textContent = vistos
-                ? vistos + ' de ' + linhas.length + ' itens'
+                ? vistos + ' de ' + linhas.length + ' produtos'
                 : 'Nenhum item bate com essa busca.';
 
             // O item que estava com a camera aberta pode ter saido do filtro.
@@ -453,7 +498,7 @@ $vale_filtrar = count($nota['itens']) >= 8;
                 filtrar();
                 // O navegador ja tinha rolado antes de a linha reaparecer.
                 const alvo = document.querySelector(location.hash);
-                if (alvo && !alvo.hidden) alvo.scrollIntoView();
+                if (alvo && !alvo.closest('#lista-itens > li').hidden) alvo.scrollIntoView({ block: 'center' });
             }
         } else {
             // Visita nova zera o que ficou guardado, senao um filtro de meia
@@ -464,3 +509,4 @@ $vale_filtrar = count($nota['itens']) >= 8;
 })();
 </script>
 <?php endif; ?>
+<script src="/assets/lista.js?v=1" defer></script>

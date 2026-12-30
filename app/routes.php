@@ -305,42 +305,95 @@ function rota_transacoes(array $u): void
 
 function rota_notas(array $u): void
 {
-    $resumo = q1(
-        'SELECT COUNT(*) AS notas,
-                COALESCE(SUM(valor_total), 0) AS total
-           FROM notas WHERE usuario_id = ? AND status = ?',
-        [$u['id'], 'ok']
-    );
-    $itens_total = (int) qv(
-        'SELECT COUNT(*) FROM itens i JOIN notas n ON n.id = i.nota_id
-          WHERE n.usuario_id = ? AND n.status = ?',
-        [$u['id'], 'ok']
-    );
-    $pendentes = (int) qv(
-        'SELECT COUNT(*) FROM notas WHERE usuario_id = ? AND status IN (?, ?)',
-        [$u['id'], 'pendente', 'processando']
-    );
+    $periodos = notas_periodos(date('Y-m-d'));
+    $p        = isset($periodos[$_GET['p'] ?? '']) ? (string) $_GET['p'] : 'mes';
+    $periodo  = $periodos[$p];
+    $busca    = trim((string) ($_GET['q'] ?? ''));
+    $conferir = ($_GET['f'] ?? '') === 'conferir';
+    $forn     = (int) ($_GET['forn'] ?? 0);
+    $ordem    = isset(notas_ordens()[$_GET['ordem'] ?? '']) ? (string) $_GET['ordem'] : 'data';
+    $mostrar  = max(NOTAS_POR_PAGINA, (int) ($_GET['n'] ?? 0));
 
-    $loja   = loja_resumo();
-    $vendas = vendas_resumo();
+    $suspeitos = [];
+    try {
+        $suspeitos = array_count_values(array_column(discrepancias_itens((int) $u['id']), 'nota_id'));
+    } catch (PDOException $e) {
+        // banco sem a coluna discrepancia_ok ainda: setup.php
+    }
 
-    $notas = q(
-        'SELECT n.id, n.chave, n.emissao, n.valor_total, n.status, n.origem, n.erro_msg,
-                est.nome AS loja, est.municipio, est.uf,
-                (SELECT COUNT(*) FROM itens i WHERE i.nota_id = n.id) AS qtd_itens
+    $todas = q(
+        'SELECT n.id, n.chave, n.modelo, n.numero, n.emissao, n.valor_total, n.status, n.origem, n.erro_msg,
+                COALESCE(n.emissao, n.criado_em) AS quando,
+                n.estabelecimento_id, est.nome AS loja,
+                (SELECT COUNT(*) FROM itens i WHERE i.nota_id = n.id) AS linhas
            FROM notas n
       LEFT JOIN estabelecimentos est ON est.id = n.estabelecimento_id
           WHERE n.usuario_id = ?
-       ORDER BY COALESCE(n.emissao, n.criado_em) DESC
-          LIMIT 200',
+       ORDER BY quando DESC, n.id DESC',
         [$u['id']]
     );
-    $discrepancias = discrepancias_contar((int) $u['id']);
-    ver(
-        'notas_lista',
-        compact('notas', 'resumo', 'itens_total', 'pendentes', 'loja', 'vendas', 'discrepancias'),
-        'Minhas notas'
-    );
+    $entre  = static fn (array $n, ?string $de, ?string $ate): bool =>
+        $de === null || (substr($n['quando'], 0, 10) >= $de && substr($n['quando'], 0, 10) <= $ate);
+    $gasto  = static fn (array $ns): float => array_sum(array_map('floatval', array_column($ns, 'valor_total')));
+    // Nota com erro ou ainda processando nao entra no gasto.
+    $boas   = array_filter($todas, static fn (array $n): bool => $n['status'] === 'ok');
+    $antes  = $periodo['antes_de'] === null ? 0.0
+        : $gasto(array_filter($boas, static fn (array $n): bool => $entre($n, $periodo['antes_de'], $periodo['antes_ate'])));
+    $boas   = array_filter($boas, static fn (array $n): bool => $entre($n, $periodo['de'], $periodo['ate']));
+    $total  = $gasto($boas);
+    $resumo = [
+        'total'    => $total,
+        'notas'    => count($boas),
+        'linhas'   => array_sum(array_column($boas, 'linhas')),
+        'variacao' => $antes > 0 && $total > 0 ? ($total - $antes) / $antes * 100 : null,
+    ];
+
+    $notas = [];
+    $fornecedores = [];
+    foreach ($todas as $n) {
+        if (!$entre($n, $periodo['de'], $periodo['ate'])) {
+            continue;
+        }
+        $n['fornecedor'] = $n['loja'] !== null ? fornecedor_exibir($n['loja']) : 'Fornecedor não identificado';
+        $n['suspeitos']  = $suspeitos[$n['id']] ?? 0;
+        $n['selo']       = nota_selo($n, $n['suspeitos']);
+        $notas[] = $n;
+        if ($n['estabelecimento_id'] !== null) {
+            $fornecedores[(int) $n['estabelecimento_id']] = $n['fornecedor'];
+        }
+    }
+    natcasesort($fornecedores);
+
+    if ($busca !== '') {
+        $palavras = array_filter(explode(' ', normalizar_texto($busca)), 'strlen');
+        $digitos  = preg_match('/^[\d\s.\-\/]+$/', $busca) ? so_digitos($busca) : '';
+        $notas = array_filter($notas, static function (array $n) use ($palavras, $digitos): bool {
+            if ($digitos !== '' && (str_contains((string) $n['numero'], $digitos) || str_contains((string) $n['chave'], $digitos))) {
+                return true;
+            }
+            $nome = normalizar_texto((string) $n['loja']);
+            foreach ($palavras as $w) {
+                if (!str_contains($nome, $w)) {
+                    return false;
+                }
+            }
+            return (bool) $palavras;
+        });
+    }
+    if ($forn > 0) {
+        $notas = array_filter($notas, static fn (array $n): bool => (int) $n['estabelecimento_id'] === $forn);
+        $fornecedores += [$forn => 'Fornecedor sem notas no período'];
+    }
+    $contagem = ['' => count($notas), 'conferir' => count(array_filter($notas, static fn (array $n): bool => $n['selo']['pendente']))];
+    if ($conferir) {
+        $notas = array_filter($notas, static fn (array $n): bool => $n['selo']['pendente']);
+    }
+    $achou  = ['notas' => count($notas), 'valor' => $gasto(array_filter($notas, static fn (array $n): bool => $n['status'] === 'ok'))];
+    $notas  = array_slice(notas_ordenar(array_values($notas), $ordem), 0, $mostrar);
+    $itens_suspeitos = array_sum($suspeitos);
+
+    ver('notas_lista', compact('notas', 'resumo', 'periodos', 'p', 'periodo', 'busca', 'conferir', 'forn', 'fornecedores',
+        'ordem', 'contagem', 'achou', 'itens_suspeitos'), 'Notas');
 }
 
 function rota_nota_detalhe(array $u, int $id): void
@@ -351,7 +404,12 @@ function rota_nota_detalhe(array $u, int $id): void
         ver('erro', ['codigo' => 404, 'mensagem' => 'Nota nao encontrada'], 'Nao encontrado');
     }
     $discrepancias = discrepancias_contar((int) $u['id'], $id);
-    ver('nota_detalhe', compact('nota', 'discrepancias'), 'Nota');
+    $fornecedor = $nota['loja'] !== null ? fornecedor_exibir($nota['loja']) : 'Fornecedor não identificado';
+    $numero     = nota_numero($nota);
+    $selo       = nota_selo($nota, $discrepancias);
+    $grupos     = nota_itens_agrupar($nota['itens']);
+    ver('nota_detalhe', compact('nota', 'discrepancias', 'fornecedor', 'numero', 'selo', 'grupos'),
+        $fornecedor . ($numero !== '' ? ' · ' . $numero : ''));
 }
 
 function rota_nota_excluir(array $u, int $id): void
@@ -1694,7 +1752,14 @@ function rota_dashboard(array $u): void
 
     $pdvs = vendas_pdvs();
 
+    // As integracoes que moravam no pe da lista de notas.
+    $touchpay = ['loja' => loja_resumo(), 'vendas' => vendas_resumo()];
+    foreach (['loja', 'vendas'] as $fonte) {
+        $touchpay['sync'][$fonte] = q1('SELECT status, mensagem, atualizado_em FROM sync_estado WHERE fonte = ?', [sync_chave($fonte)]);
+    }
+
     ver('dashboard', compact(
+        'touchpay',
         'res', 'res_ant', 'variacao', 'custos_outros', 'top', 'formas_map', 'formas_cores',
         'barras_dia', 'r', 'chave', 'rotulo', 'de', 'ate', 'periodos', 'pdv_id', 'pdvs'
     ), 'Dashboard');

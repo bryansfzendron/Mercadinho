@@ -61,7 +61,7 @@ $estoque = static function (array $p): string {
          . '</span></p>';
 };
 ?>
-<div class="pr" data-produtos>
+<div class="pr" data-lista>
 <div class="gs-ola">
     <h1>Produtos</h1>
     <p><?= $milhar($total['produtos']) ?> produtos · <span title="<?= e(moeda($total['valor'])) ?>"><?= moeda_compacta((float) $total['valor']) ?></span> em estoque a custo<?= $pdv_id > 0 ? ' em ' . e(pdv_curto($opcoes_pdv[(string) $pdv_id])) : '' ?></p>
@@ -130,4 +130,4 @@ $estoque = static function (array $p): string {
 </div>
 <?php endif; ?>
 </div>
-<script src="/assets/produtos.js?v=1" defer></script>
+<script src="/assets/lista.js?v=1" defer></script>

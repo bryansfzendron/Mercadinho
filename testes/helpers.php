@@ -4,6 +4,7 @@ declare(strict_types=1);
 define('APP', dirname(__DIR__) . '/app');
 require APP . '/helpers.php';
 require APP . '/produtos.php';
+require APP . '/notas.php';
 
 $ok = 0; $falhou = 0;
 
@@ -181,6 +182,28 @@ checar('menor margem, sem fator no fim', array_column(produtos_ordenar($l3, 'mar
 checar('maior margem, sem fator no fim', array_column(produtos_ordenar($l3, 'margem'), 'nome'), ['b', 'c', 'Á']);
 checar('nome ignora acento e caixa', array_column(produtos_ordenar($l3, 'nome'), 'nome'), ['Á', 'b', 'c']);
 checar('ultima compra mantem a ordem do banco', array_column(produtos_ordenar($l3, 'compra'), 'nome'), ['b', 'Á', 'c']);
+
+// ---- tela Notas ----
+checar('sigla, S/A e S.A.', [fornecedor_exibir('WMS SUPERMERCADOS DO BRASIL LTDA'), fornecedor_exibir('SENDAS DISTRIBUIDORA S/A'), fornecedor_exibir('ATACADAO S.A.')],
+    ['WMS Supermercados do Brasil Ltda', 'Sendas Distribuidora S/A', 'Atacadao S.A.']);
+checar('fornecedor ja escrito fica como veio', fornecedor_exibir('Seu Vitor - doces'), 'Seu Vitor - doces');
+checar('unidades', array_map('unidade_exibir', ['UND9', 'UN', 'PCT9', 'CXT8', 'La', '1', null, 'KG']), ['un', 'un', 'pct', 'cx', 'lata', 'un', 'un', 'kg']);
+$per = notas_periodos('2026-12-10');
+checar('mes corrente contra o anterior ate o mesmo dia', [$per['mes']['de'], $per['mes']['antes_de'], $per['mes']['antes_ate'], $per['mes']['contra']], ['2026-12-01', '2026-11-01', '2026-11-10', 'novembro até o dia 10']);
+$per = notas_periodos('2027-01-31');
+checar('virada de ano', [$per['mes']['titulo'], $per['passado']['titulo'], $per['passado']['ate'], $per['passado']['antes_ate']], ['janeiro/2027', 'dezembro/2026', '2026-12-31', '2026-11-30']);
+checar('31 contra mes de 30 dias', array_slice(notas_periodos('2026-12-31')['mes'], 5), ['antes_ate' => '2026-11-30', 'contra' => 'novembro']);
+checar('manual sem suspeita nao e pendencia', nota_selo(['status' => 'ok', 'origem' => 'manual'], 0), ['chave' => 'manual', 'rotulo' => 'Manual', 'pendente' => false]);
+checar('selos pendentes', [nota_selo(['status' => 'ok', 'origem' => 'qrcode'], 2)['rotulo'], nota_selo(['status' => 'processando', 'origem' => 'qrcode'], 0)['rotulo'], nota_selo(['status' => 'erro', 'origem' => 'qrcode'], 0)['pendente']], ['A conferir', 'Processando', true]);
+$ns = [['id' => 1, 'quando' => '2026-12-04 12:00:00', 'valor_total' => '5', 'fornecedor' => 'B'], ['id' => 2, 'quando' => '2026-12-04 12:00:00', 'valor_total' => '9', 'fornecedor' => 'Á'], ['id' => 3, 'quando' => '2026-12-01 00:00:00', 'valor_total' => null, 'fornecedor' => 'c']];
+checar('mesma hora desempata pelo id', array_column(notas_ordenar($ns, 'data'), 'id'), [2, 1, 3]);
+checar('mesma ordem, venha como vier', array_column(notas_ordenar(array_reverse($ns), 'data'), 'id'), [2, 1, 3]);
+checar('valor e fornecedor', [array_column(notas_ordenar($ns, 'maior'), 'id'), array_column(notas_ordenar($ns, 'fornecedor'), 'id')], [[2, 1, 3], [2, 1, 3]]);
+$it = static fn (int $id, ?int $p, string $d, float $q, float $b, float $x, string $u = 'UN'): array => ['id' => $id, 'produto_id' => $p, 'descricao_original' => $d, 'quantidade' => $q, 'valor_total' => $b, 'desconto' => $x, 'valor_total_liquido' => $b - $x, 'unidade' => $u, 'por_caixa' => null];
+$g = nota_itens_agrupar([$it(1, 7, 'TRENTO', 2, 4, 1), $it(2, 8, 'TRENTO', 1, 2, 0), $it(3, 7, 'TRENTO', 3, 6, 0, 'UND9'), $it(4, null, 'SACOLA', 1, 1, 0), $it(5, null, 'SACOLA', 1, 1, 0), $it(6, 7, 'TRENTO', 1, 20, 0, 'CX')]);
+checar('junta o mesmo produto, e so ele', array_map(static fn (array $x): array => array_column($x['linhas'], 'id'), $g), [[1, 3], [2], [4], [5], [6]]);
+checar('soma do grupo', [$g[0]['quantidade'], $g[0]['bruto'], $g[0]['desconto'], $g[0]['liquido']], [5.0, 10.0, 1.0, 9.0]);
+checar('mesmo nome com codigo diferente', array_column($g, 'homonimo'), [true, true, false, false, true]);
 
 printf("\n%d passaram, %d falharam\n", $ok, $falhou);
 exit($falhou > 0 ? 1 : 0);

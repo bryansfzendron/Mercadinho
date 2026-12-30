@@ -612,11 +612,11 @@ function nota_item_editar(int $nota_id, int $item_id, int $usuario_id, array $in
     }
 
     if ($aberta) {
-        $msg = 'Item corrigido: ' . qtd_fmt($quantidade) . ' ' . ($unidade ?: 'CX') . ' a '
+        $msg = 'Item corrigido: ' . qtd_fmt($quantidade) . ' ' . unidade_exibir($unidade ?: 'CX') . ' a '
              . moeda($v['valor_total_liquido'] / $quantidade) . ' cada, '
-             . qtd_fmt($v['quantidade']) . ' UN a ' . moeda($v['valor_unitario_liquido']) . ' cada.';
+             . qtd_fmt($v['quantidade']) . ' un a ' . moeda($v['valor_unitario_liquido']) . ' cada.';
     } else {
-        $msg = 'Item corrigido: ' . qtd_fmt($v['quantidade']) . ' ' . ($unidade ?: 'un')
+        $msg = 'Item corrigido: ' . qtd_fmt($v['quantidade']) . ' ' . unidade_exibir($unidade)
              . ' a ' . moeda($v['valor_unitario_liquido']) . ' cada.';
     }
     if ($trocou) {
@@ -682,4 +682,129 @@ function nota_item_excluir(int $nota_id, int $item_id, int $usuario_id): array
         : 'A nota ficou sem itens — se ela nao serve mais, remova a nota inteira.');
 
     return ['ok' => true, 'msg' => $msg];
+}
+
+// ---------------------------------------------------------------------
+// A tela Notas: quanto gastei, com quem, e o que falta conferir
+// ---------------------------------------------------------------------
+
+const NOTAS_POR_PAGINA = 20;
+
+/**
+ * Os periodos da tela e com o que cada um se compara. Funcao pura.
+ *
+ * O mes corrente se compara com o anterior ate o mesmo dia: dez dias de
+ * dezembro contra novembro inteiro pareceria sempre uma queda.
+ *
+ * @return array<string, array{rotulo:string, titulo:string, de:?string, ate:?string, antes_de:?string, antes_ate:?string, contra:?string}>
+ */
+function notas_periodos(string $hoje): array
+{
+    $mes      = date('Y-m-01', strtotime($hoje));
+    $passado  = date('Y-m-01', strtotime($mes . ' -1 month'));
+    $anterior = date('Y-m-01', strtotime($mes . ' -2 months'));
+    $dia      = (int) date('j', strtotime($hoje));
+    $ultimo   = (int) date('t', strtotime($passado));
+    $titulo   = static fn (string $m): string => mes_nome($m) . '/' . date('Y', strtotime($m));
+    return [
+        'mes' => [
+            'rotulo' => 'Este mês', 'titulo' => $titulo($mes), 'de' => $mes, 'ate' => date('Y-m-t', strtotime($mes)),
+            'antes_de' => $passado, 'antes_ate' => date('Y-m-', strtotime($passado)) . sprintf('%02d', min($dia, $ultimo)),
+            'contra' => mes_nome($passado) . ($dia < $ultimo ? ' até o dia ' . $dia : ''),
+        ],
+        'passado' => [
+            'rotulo' => 'Mês passado', 'titulo' => $titulo($passado), 'de' => $passado, 'ate' => date('Y-m-t', strtotime($passado)),
+            'antes_de' => $anterior, 'antes_ate' => date('Y-m-t', strtotime($anterior)), 'contra' => mes_nome($anterior),
+        ],
+        'tudo' => [
+            'rotulo' => 'Tudo', 'titulo' => 'todo o histórico', 'de' => null, 'ate' => null,
+            'antes_de' => null, 'antes_ate' => null, 'contra' => null,
+        ],
+    ];
+}
+
+/** As ordens da tela: chave na URL => rotulo. */
+function notas_ordens(): array
+{
+    return ['data' => 'mais recente', 'maior' => 'maior valor', 'menor' => 'menor valor', 'fornecedor' => 'fornecedor (A–Z)'];
+}
+
+/** Ordena as notas; o id desempata, para a lista nunca trocar de ordem sozinha. Funcao pura. */
+function notas_ordenar(array $notas, string $ordem): array
+{
+    $recente = static fn (array $a, array $b): int => [$b['quando'], (int) $b['id']] <=> [$a['quando'], (int) $a['id']];
+    usort($notas, match ($ordem) {
+        'maior'      => static fn (array $a, array $b): int => (float) $b['valor_total'] <=> (float) $a['valor_total'] ?: $recente($a, $b),
+        'menor'      => static fn (array $a, array $b): int => (float) $a['valor_total'] <=> (float) $b['valor_total'] ?: $recente($a, $b),
+        'fornecedor' => static fn (array $a, array $b): int => normalizar_texto($a['fornecedor']) <=> normalizar_texto($b['fornecedor']) ?: $recente($a, $b),
+        default      => $recente,
+    });
+    return $notas;
+}
+
+/**
+ * O selo da nota: o que pede acao e o que esta resolvido. Funcao pura.
+ *
+ * "ok" no banco so diz que a nota foi processada e "manual" so diz como ela
+ * entrou; nenhum dos dois e conferencia. O que pede acao de verdade e item com
+ * cara de caixa lancada como unidade, nota que nao terminou de processar e erro.
+ *
+ * @return array{chave:string, rotulo:string, pendente:bool}
+ */
+function nota_selo(array $n, int $suspeitos): array
+{
+    if ($n['status'] === 'erro') {
+        return ['chave' => 'erro', 'rotulo' => 'Erro', 'pendente' => true];
+    }
+    if ($n['status'] !== 'ok') {
+        return ['chave' => 'conferir', 'rotulo' => 'Processando', 'pendente' => true];
+    }
+    if ($suspeitos > 0) {
+        return ['chave' => 'conferir', 'rotulo' => 'A conferir', 'pendente' => true];
+    }
+    return $n['origem'] === 'manual'
+        ? ['chave' => 'manual', 'rotulo' => 'Manual', 'pendente' => false]
+        : ['chave' => 'ok', 'rotulo' => 'Importada', 'pendente' => false];
+}
+
+/** "NFC-e 41763": o cupom do QR Code e modelo 65. Sem numero, vazio. Funcao pura. */
+function nota_numero(array $n): string
+{
+    if (trim((string) ($n['numero'] ?? '')) === '') {
+        return '';
+    }
+    return (['55' => 'NF-e ', '65' => 'NFC-e '][(string) ($n['modelo'] ?? '')] ?? 'Nota ') . $n['numero'];
+}
+
+/**
+ * Junta as linhas do mesmo produto (o caixa bipa um a um) e marca o nome que se
+ * repete com codigo diferente. Funcao pura. A ordem e a da primeira aparicao.
+ *
+ * @return list<array{linhas:list<array>, quantidade:float, bruto:float, desconto:float, liquido:float, homonimo:bool}>
+ */
+function nota_itens_agrupar(array $itens): array
+{
+    $grupos = [];
+    $nomes  = [];
+    foreach ($itens as $i) {
+        // Caixa e unidade do mesmo produto nao se somam.
+        $chave = $i['produto_id'] === null ? 'item' . $i['id']
+            : implode('|', [$i['produto_id'], unidade_exibir($i['unidade']), (float) ($i['por_caixa'] ?? 0)]);
+        $g = $grupos[$chave] ?? ['linhas' => [], 'quantidade' => 0.0, 'bruto' => 0.0, 'desconto' => 0.0, 'liquido' => 0.0];
+        $g['linhas'][]   = $i;
+        $g['quantidade'] += (float) $i['quantidade'];
+        $g['bruto']      += (float) $i['valor_total'];
+        $g['desconto']   += (float) $i['desconto'];
+        $g['liquido']    += (float) $i['valor_total_liquido'];
+        $grupos[$chave]  = $g;
+        if ($i['produto_id'] !== null) {
+            $nomes[normalizar_texto($i['descricao_original'])][(int) $i['produto_id']] = true;
+        }
+    }
+    unset($g);
+    foreach ($grupos as &$g) {
+        $i = $g['linhas'][0];
+        $g['homonimo'] = $i['produto_id'] !== null && count($nomes[normalizar_texto($i['descricao_original'])]) > 1;
+    }
+    return array_values($grupos);
 }
