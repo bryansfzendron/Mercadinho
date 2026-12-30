@@ -71,16 +71,16 @@ async function abrir(navegador, rota, opcoes = {}) {
         const ligada = await pag.locator('.camera-caixa').evaluate(el => el.classList.contains('ligada'));
         checar('escanear: camera abre sozinha com permissao dada', ligada);
 
-        const tocando = await pag.locator('#video').evaluate(
+        const tocando = await pag.locator('.camera-caixa video').evaluate(
             v => !!v.srcObject && v.readyState >= 2 && !v.paused
         );
         checar('escanear: video tocando', tocando);
 
         checar('escanear: botao vira "Desligar camera"',
-            (await pag.locator('#btn-camera').textContent()).trim() === 'Desligar câmera');
+            (await pag.locator('[data-ligar]').textContent()).trim() === 'Desligar câmera');
 
         checar('escanear: dica visivel na camera',
-            (await pag.locator('#dica').textContent()).includes('Procurando'));
+            (await pag.locator('.camera-dica').textContent()).includes('Procurando'));
 
         const perm = await pag.evaluate(() => window.Scanner.permissao());
         checar('escanear: Scanner.permissao() = granted', perm === 'granted', perm);
@@ -94,9 +94,9 @@ async function abrir(navegador, rota, opcoes = {}) {
         await pag.screenshot({ path: require('path').join(__dirname, 'telas', 'tela-escanear.png') });
 
         // Desligar na mao guarda a preferencia e solta a camera.
-        await pag.locator('#btn-camera').click();
+        await pag.locator('[data-ligar]').click();
         await pag.waitForTimeout(200);
-        const solta = await pag.locator('#video').evaluate(v => v.srcObject === null);
+        const solta = await pag.locator('.camera-caixa video').evaluate(v => v.srcObject === null);
         checar('escanear: desligar solta a camera', solta);
         checar('escanear: preferencia gravada',
             (await pag.evaluate(() => localStorage.getItem('mercadinho:camera-auto'))) === '0');
@@ -131,8 +131,8 @@ async function abrir(navegador, rota, opcoes = {}) {
         checar('bipar: mira larga',
             await pag.locator('.mira').evaluate(el => el.classList.contains('mira-larga')));
         // Resultado da busca: o cartao da margem mostra o fator, nao so o %.
-        await pag.locator('#ean').fill('7896036095461');
-        await pag.locator('#form-manual button').click();
+        await pag.locator('.cm-digitar input').fill('7896036095461');
+        await pag.locator('.cm-digitar button').click();
         await pag.waitForSelector('.margem', { timeout: 5000 });
         const margem = (await pag.locator('.margem').innerText()).replace(/\s+/g, ' ');
         checar('bipar: margem em fator', margem.includes('1,94') && margem.includes('x'), margem);
@@ -209,8 +209,8 @@ async function abrir(navegador, rota, opcoes = {}) {
         const { ctx, pag, erros } = await abrir(navegador, '/bipar');
         // 11,20 / 10,00 = 1,12x: parece lucro e esta abaixo do piso de 1,1323x.
         await pag.route('**/api/produto?*', (rota) => rota.continue({ url: 'http://localhost:8099/api/produto-apertado' }));
-        await pag.locator('#ean').fill('7891000315507');
-        await pag.locator('#form-manual button').click();
+        await pag.locator('.cm-digitar input').fill('7891000315507');
+        await pag.locator('.cm-digitar button').click();
         await pag.waitForSelector('.aviso', { timeout: 5000 });
 
         const aviso = (await pag.locator('.aviso').innerText()).replace(/\s+/g, ' ');
@@ -231,26 +231,29 @@ async function abrir(navegador, rota, opcoes = {}) {
         checar('manual: bipar liga a camera',
             await pag.locator('.camera-caixa').count() === 1
             && await pag.locator('.camera-caixa').evaluate(el => el.classList.contains('ligada')));
-        checar('manual: camera dentro da linha',
-            await pag.locator('.item-linha .camera-caixa').count() === 1);
+        checar('manual: camera numa folha, sem sair do formulario',
+            await pag.locator('dialog[open] .camera-caixa').count() === 1);
         checar('manual: video tocando',
             await pag.locator('.camera-caixa video').evaluate(
                 v => !!v.srcObject && v.readyState >= 2 && !v.paused && getComputedStyle(v).opacity === '1'));
 
-        // Segunda linha: a camera muda de lugar e reaproveita o stream.
+        // Digitar na folha preenche o item que pediu; a segunda linha reabre a mesma.
+        await pag.locator('dialog .cm-digitar input').fill('7896036095461');
+        await pag.locator('dialog .cm-digitar button').click();
+        checar('manual: codigo vai para o item 1',
+            await pag.locator('.item-linha .campo-ean').first().inputValue() === '7896036095461');
         await pag.locator('#add').click();
         await pag.locator('.item-linha .bipar').nth(1).click();
-        await pag.waitForSelector('.item-linha:nth-child(2) .camera-caixa.ligada', { timeout: 8000 }).catch(() => {});
-        checar('manual: camera vai para a linha 2',
-            await pag.locator('.item-linha').nth(1).locator('.camera-caixa.ligada').count() === 1);
+        await pag.waitForSelector('dialog[open] .camera-caixa.ligada', { timeout: 8000 }).catch(() => {});
+        checar('manual: a mesma folha serve o item 2',
+            await pag.locator('dialog[open] .camera-caixa.ligada').count() === 1);
         const chamadas = await pag.evaluate(() => window.__gum);
         checar('manual: getUserMedia chamado 1 vez', chamadas === 1, 'chamadas=' + chamadas);
 
         await pag.screenshot({ path: require('path').join(__dirname, 'telas', 'tela-manual.png') });
 
-        // Tocar de novo no mesmo "Bipar" desliga.
-        await pag.locator('.item-linha .bipar').nth(1).click();
-        checar('manual: segundo toque desliga', await pag.locator('.camera-caixa').count() === 0);
+        await pag.locator('dialog [data-fechar]').click();
+        checar('manual: fechar desliga', await pag.locator('.camera-caixa.ligada').count() === 0);
 
         checar('manual: sem erro no console', erros.length === 0, erros.join(' | '));
         await ctx.close();
@@ -262,27 +265,27 @@ async function abrir(navegador, rota, opcoes = {}) {
         await pag.waitForSelector('.camera-caixa.ligada', { timeout: 8000 }).catch(() => {});
 
         checar('teclado: campo nao nasce focado',
-            await pag.evaluate(() => document.activeElement !== document.getElementById('ean')));
+            await pag.evaluate(() => document.activeElement !== document.querySelector('.cm-digitar input')));
 
         // O que o iOS faz sozinho quando o video entra e o layout muda.
-        await pag.evaluate(() => document.getElementById('ean').focus());
+        await pag.evaluate(() => document.querySelector('.cm-digitar input').focus());
         await pag.waitForTimeout(60);
         checar('teclado: foco sem toque e desfeito',
-            await pag.evaluate(() => document.activeElement !== document.getElementById('ean')));
+            await pag.evaluate(() => document.activeElement !== document.querySelector('.cm-digitar input')));
 
         // Ligar/desligar a camera nao pode deixar foco em campo.
-        await pag.locator('#btn-camera').click();
+        await pag.locator('[data-ligar]').click();
         await pag.waitForTimeout(150);
-        await pag.locator('#btn-camera').click();
+        await pag.locator('[data-ligar]').click();
         await pag.waitForTimeout(400);
         checar('teclado: ligar a camera nao foca o campo',
-            await pag.evaluate(() => document.activeElement !== document.getElementById('ean')));
+            await pag.evaluate(() => document.activeElement !== document.querySelector('.cm-digitar input')));
 
         // Quem toca no campo continua digitando normalmente.
-        await pag.locator('#ean').tap();
+        await pag.locator('.cm-digitar input').tap();
         await pag.waitForTimeout(150);
         checar('teclado: toque no campo mantem o foco',
-            await pag.evaluate(() => document.activeElement === document.getElementById('ean')));
+            await pag.evaluate(() => document.activeElement === document.querySelector('.cm-digitar input')));
 
         checar('teclado: sem erro no console', erros.length === 0, erros.join(' | '));
         await ctx.close();
@@ -311,10 +314,9 @@ async function abrir(navegador, rota, opcoes = {}) {
         `);
         await pag.goto(BASE + '/escanear');
         await pag.waitForTimeout(500);
-        const texto = await pag.locator('#estado').textContent();
+        const texto = await pag.locator('.cm-erro').textContent();
         checar('negada: mostra como liberar', /Permitir/i.test(texto), texto.slice(0, 80));
-        checar('negada: aviso no lugar da camera',
-            (await pag.locator('#espera-texto').textContent()).includes('Sem permissão'));
+        checar('negada: em portugues e com saida', /sem acesso à câmera/.test(texto) && /Tentar de novo/.test(texto) && !/denied/i.test(texto), texto);
         await pag.screenshot({ path: require('path').join(__dirname, 'telas', 'tela-negada.png') });
         await ctx.close();
     }

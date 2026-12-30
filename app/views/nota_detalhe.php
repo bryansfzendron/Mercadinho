@@ -162,9 +162,34 @@ $editor = static function (array $i) use ($nota, $qtd_campo, $como_nota): void {
 <?php
 };
 $linhas = count($nota['itens']);
+$revisar = $nota['status'] === 'revisar';
+$lancada = preg_match('/^[a-z0-9]{1,40}$/', (string) ($_GET['lancada'] ?? '')) ? (string) $_GET['lancada'] : '';
 ?>
 <div class="pr pr-ficha">
 <a class="voltar" href="/notas" data-voltar>← Notas</a>
+
+<?php if ($lancada !== ''): ?>
+<section class="cartao nt-pronta" role="status">
+    <h2>Nota salva</h2>
+    <p class="gs-sub"><?= $linhas ?> <?= $linhas === 1 ? 'item' : 'itens' ?>, <?= moeda($nota['valor_total']) ?>. É esta aqui embaixo.</p>
+    <div class="duas"><a class="botao" href="/manual">Lançar outra</a><a class="botao botao-alt" href="/notas">Ver todas</a></div>
+</section>
+<script>
+(function () {
+    // Gravou: o rascunho deste lancamento sai do aparelho (outro, em andamento, fica).
+    const CHAVE = 'mercadinho:nota-manual:<?= (int) usuario_atual()['id'] ?>';
+    try {
+        const r = JSON.parse(localStorage.getItem(CHAVE) || 'null');
+        if (r && r.codigo === <?= json_encode($lancada) ?>) localStorage.removeItem(CHAVE);
+    } catch (e) { /* modo privado */ }
+    history.replaceState(history.state, '', location.pathname);
+})();
+</script>
+<?php endif; ?>
+<?php if ($revisar): ?>
+<section class="gs-alerta nt-revisar"><?= icone('alerta') ?>
+    <span><b>Confira antes de confirmar.</b> Corrija ou remova o que estiver errado. Até lá, esta nota não entra no custo nem no histórico.</span></section>
+<?php endif; ?>
 
 <header class="nt-cabeca">
     <h1><?= e($fornecedor) ?></h1>
@@ -191,11 +216,12 @@ $linhas = count($nota['itens']);
 </section>
 
 <?php if ($nota['status'] === 'erro' && $nota['erro_msg']): ?>
-    <div class="aviso aviso-erro"><?= e($nota['erro_msg']) ?></div>
+    <div class="aviso aviso-erro"><?= e(nota_erro_texto($nota['erro_msg'])) ?></div>
+    <?= mais_inicio('Ver detalhe técnico', 'Esconder') ?><p class="gs-sub"><?= e($nota['erro_msg']) ?></p><?= mais_fim() ?>
 <?php endif; ?>
 <?php if (in_array($nota['status'], ['pendente', 'processando'], true)): ?>
     <div class="aviso aviso-info">
-        Esta nota está <?= e($nota['status']) ?> desde <?= data_fmt($nota['criado_em'], true) ?>.
+        Esta nota está sendo importada desde <?= data_fmt($nota['criado_em'], true) ?>.
         Se travou, remova para poder escanear o cupom de novo.
     </div>
 <?php endif; ?>
@@ -222,13 +248,13 @@ $linhas = count($nota['itens']);
 <ul class="nt-linhas" id="lista-itens">
     <?php foreach ($grupos as $g): $i = $g['linhas'][0]; $varias = count($g['linhas']) > 1; $cx = $como_nota($i); ?>
         <li class="cartao" <?= $varias ? '' : 'id="item-' . (int) $i['id'] . '"' ?> data-busca="<?= e(implode(' ', array_map($chave_busca, $g['linhas']))) ?>">
-            <<?= $i['produto_id'] ? 'a href="/produtos/' . (int) $i['produto_id'] . '"' : 'div' ?> class="nt-item">
+            <<?= $i['produto_id'] && !$revisar ? 'a href="/produtos/' . (int) $i['produto_id'] . '"' : 'div' ?> class="nt-item">
                 <span class="nt-nome"><?= e(nome_exibir((string) $i['descricao_original'])) ?></span>
                 <?= $valor($g['bruto'], $g['desconto'], $g['liquido']) ?>
                 <span class="nt-conta"><?= $varias ? qtd_fmt($g['quantidade']) . ' ' . e(unidade_exibir($i['unidade'])) . ' em ' . count($g['linhas']) . ' linhas' : e($conta($i)) ?></span>
                 <span class="nt-codigo"><?= $i['produto_ean'] ? e($i['produto_ean']) : 'sem código de barras' ?><?php if ($cx['aberta'] && $i['caixa_produto_id'] !== null): ?> · caixa com <?= qtd_fmt($cx['por']) ?>: <?= $cx['ean'] !== '' ? e($cx['ean']) : 'sem código' ?><?php endif; ?></span>
                 <?php if ($g['homonimo']): ?><span class="nt-conta">Mesmo nome de outro item, com código diferente.</span><?php endif; ?>
-            </<?= $i['produto_id'] ? 'a' : 'div' ?>>
+            </<?= $i['produto_id'] && !$revisar ? 'a' : 'div' ?>>
             <?php if ($varias): ?>
                 <details class="nt-grupo">
                     <summary>Ver e editar as <?= count($g['linhas']) ?> linhas</summary>
@@ -256,22 +282,24 @@ $linhas = count($nota['itens']);
 <?php endif; ?>
 
 <form method="post" action="/notas/<?= (int) $nota['id'] ?>/excluir"
-      onsubmit="return confirm('Remover esta nota e todos os seus itens?');">
+      onsubmit="return confirm('<?= $revisar ? 'Descartar esta nota? Depois dá para escanear o cupom de novo.' : 'Remover esta nota e todos os seus itens?' ?>');">
     <?= csrf_campo() ?>
-    <button type="submit" class="botao botao-perigo">Remover nota</button>
+    <button type="submit" class="botao botao-perigo"><?= $revisar ? 'Descartar nota' : 'Remover nota' ?></button>
 </form>
+<?php if ($revisar && $nota['itens']): ?>
+<form method="post" action="/notas/<?= (int) $nota['id'] ?>/confirmar" class="mn-fixa">
+    <?= csrf_campo() ?>
+    <p>Total da nota<strong><?= moeda($nota['valor_total']) ?></strong></p>
+    <button type="submit" class="botao">Confirmar nota</button>
+</form>
+<?php endif; ?>
 </div>
 
 <?php if ($nota['itens']): ?>
-<script src="/assets/scanner.js?v=3"></script>
+<script src="/assets/scanner.js?v=4"></script>
+<script src="/assets/camera.js?v=1"></script>
 <script>
 (function () {
-    // Uma caixa de camera so para a pagina inteira: ela e movida para dentro do
-    // item que pediu o bipe, em vez de existir escondida em cada um dos itens.
-    let camera = null;
-    let leitor = null;
-    let alvo   = null;
-
     function num(v) {
         v = (v || '').toString().trim().replace(/\s/g, '');
         if (v.indexOf(',') >= 0) v = v.replace(/\./g, '').replace(',', '.');
@@ -329,67 +357,11 @@ $linhas = count($nota['itens']);
         form.querySelector('[type="submit"]').disabled = !mudou || !vale;
     }
 
-    function caixaCamera() {
-        if (camera) return camera;
-        camera = document.createElement('div');
-        camera.className = 'camera-caixa larga';
-        camera.innerHTML = '<video playsinline muted></video><div class="mira mira-larga"></div>';
-        return camera;
-    }
-
-    /*
-     * Fecha a caixa da camera. Por padrao **guarda** a camera para o proximo
-     * item: bipar uma nota de 100 itens chamava getUserMedia 100 vezes, e no
-     * iPhone cada chamada dessas pode virar um pedido de permissao novo.
-     *
-     * A contrapartida de guardar e o LED continuar aceso enquanto o usuario
-     * digita, entao quem guarda marca a hora: passado OCIOSO_MS sem ninguem
-     * pedir a camera de volta, ela e solta de verdade. Sair da pagina ou
-     * esconder a aba solta na hora (ver mais abaixo).
-     */
-    const OCIOSO_MS = 45000;
-    let ocioso = null;
-
-    function fecharCamera(opcoes) {
-        const guardar = opcoes && opcoes.guardar;
-        if (leitor) { leitor.parar({ liberar: !guardar }); leitor = null; }
-        if (camera) { camera.classList.remove('ligada'); camera.remove(); }
-        alvo = null;
-
-        clearTimeout(ocioso);
-        if (guardar) {
-            ocioso = setTimeout(() => Scanner.liberar(), OCIOSO_MS);
-        }
-    }
-
-    async function ligarCamera(campo) {
-        // Tocar de novo no mesmo item e desligar de proposito: ai solta mesmo,
-        // senao "desliguei" e o LED continua aceso por mais 45 segundos.
-        if (alvo === campo) { fecharCamera(); return; }
-
-        fecharCamera({ guardar: true });
-        // Depois do fecharCamera(): e ele que arma o timer de ocioso, e aqui a
-        // camera vai ser reaberta agora mesmo. Sem esta linha, o timer armado
-        // ali em cima soltaria a camera 45s depois, com ela em uso.
-        clearTimeout(ocioso);
-        alvo = campo;
-        const cx = caixaCamera();
-        campo.closest('.duas').after(cx);
-
-        try {
-            leitor = await Scanner.iniciar(cx.querySelector('video'), Scanner.BARRAS, (codigo) => {
-                campo.value = codigo;
-                campo.dispatchEvent(new Event('input', { bubbles: true }));
-                if (navigator.vibrate) navigator.vibrate(60);
-                // Leu um item e provavelmente vai ler o proximo: guarda.
-                fecharCamera({ guardar: true });
-            });
-            cx.classList.add('ligada');
-        } catch (e) {
-            fecharCamera();
-            alert(e.message || 'Não consegui abrir a câmera.');
-        }
-    }
+    // A camera e a mesma folha da nota manual (assets/camera.js).
+    const ligarCamera = (campo) => Camera.folha((codigo) => {
+        campo.value = codigo;
+        campo.dispatchEvent(new Event('input', { bubbles: true }));
+    });
 
     document.querySelectorAll('.form-item').forEach((form) => {
         form.dataset.original = foto(form);
@@ -412,21 +384,6 @@ $linhas = count($nota['itens']);
             () => ligarCamera(form.querySelector('.campo-ean')));
         form.querySelector('.bipar-un').addEventListener('click',
             () => ligarCamera(form.querySelector('.campo-ean-un')));
-    });
-
-    // Fechar o editor solta a camera junto: sem isso o LED fica aceso.
-    document.querySelectorAll('.item-editor').forEach((d) => {
-        d.addEventListener('toggle', () => { if (!d.open && d.contains(camera)) fecharCamera(); });
-    });
-
-    // Guardar a camera entre os itens so vale enquanto a pagina esta na frente
-    // do usuario. Saindo dela, ou trocando de app, ela e solta na hora — o
-    // mesmo principio das outras telas: trocar de aba nao pode manter a camera
-    // ligada consumindo bateria. pagehide cobre tambem o Safari, que congela a
-    // pagina em vez de descarregar quando o "voltar" ainda pode traze-la.
-    window.addEventListener('pagehide', () => { clearTimeout(ocioso); fecharCamera(); });
-    document.addEventListener('visibilitychange', () => {
-        if (document.hidden) { clearTimeout(ocioso); fecharCamera(); }
     });
 
     // Voltar de um "Salvar" cai no item: se ele mora num grupo, abre o grupo.
@@ -477,10 +434,6 @@ $linhas = count($nota['itens']);
             conta.textContent = vistos
                 ? vistos + ' de ' + linhas.length + ' produtos'
                 : 'Nenhum item bate com essa busca.';
-
-            // O item que estava com a camera aberta pode ter saido do filtro.
-            const dono = camera && camera.closest('#lista-itens > li');
-            if (dono && dono.hidden) fecharCamera();
 
             try { sessionStorage.setItem(GUARDA, busca.value); } catch (e) { /* modo privado */ }
         }

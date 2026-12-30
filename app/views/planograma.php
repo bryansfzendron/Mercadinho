@@ -120,7 +120,7 @@
     <?php endif; ?>
 </div>
 
-<script src="/assets/scanner.js?v=3"></script>
+<script src="/assets/scanner.js?v=4"></script>
 <script src="/assets/planograma.js?v=13"></script>
 <script>
 (function () {

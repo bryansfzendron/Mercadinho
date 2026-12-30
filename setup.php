@@ -183,6 +183,16 @@ function coluna_existe(string $tabela, string $coluna): bool
     ) > 0;
 }
 
+/** A nota lida pelo QR Code espera a conferencia em "revisar" antes de valer. */
+function status_revisar_existe(): bool
+{
+    return str_contains((string) qv(
+        'SELECT COLUMN_TYPE FROM information_schema.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?',
+        ['notas', 'status']
+    ), "'revisar'");
+}
+
 function migracoes_pendentes(): array
 {
     $faltando = [];
@@ -362,6 +372,10 @@ if ($db_ok) {
                     db()->exec('ALTER TABLE ' . $tabela . ' ADD COLUMN ' . $coluna . ' ' . $definicao);
                     echo '<p class="bom">Coluna ' . htmlspecialchars($tabela . '.' . $coluna) . ' criada.</p>';
                 }
+                if (!status_revisar_existe()) {
+                    db()->exec("ALTER TABLE notas MODIFY status ENUM('pendente','processando','revisar','ok','erro') NOT NULL DEFAULT 'pendente'");
+                    echo '<p class="bom">Situação "a revisar" criada nas notas.</p>';
+                }
                 // Preenche o liquido dos itens que ja estavam gravados.
                 $n = exec_sql(
                     'UPDATE itens
@@ -384,8 +398,9 @@ if ($db_ok) {
                 linha('Coluna ' . $tabela . '.' . $coluna, coluna_existe($tabela, $coluna));
             }
         }
+        linha('Situação "a revisar" nas notas', status_revisar_existe());
         echo '</table>';
-        if ($pendentes) {
+        if ($pendentes || !status_revisar_existe()) {
             echo '<form method="post"><input type="hidden" name="acao" value="migrar">'
                . '<button type="submit">Aplicar migrações e recalcular os líquidos</button></form>';
         }

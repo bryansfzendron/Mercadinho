@@ -127,6 +127,7 @@ function despachar(string $rota): void
         rota_nota_detalhe($u, (int) $mm[1]);
         return;
     }
+    if (preg_match('#^/notas/(\d+)/confirmar$#', $rota, $mm) && $m === 'POST') { rota_nota_confirmar($u, (int) $mm[1]); return; }
     if (preg_match('#^/notas/(\d+)/excluir$#', $rota, $mm) && $m === 'POST') {
         rota_nota_excluir($u, (int) $mm[1]);
         return;
@@ -422,6 +423,17 @@ function rota_nota_detalhe(array $u, int $id): void
     $grupos     = nota_itens_agrupar($nota['itens']);
     ver('nota_detalhe', compact('nota', 'discrepancias', 'fornecedor', 'numero', 'selo', 'grupos'),
         $fornecedor . ($numero !== '' ? ' · ' . $numero : ''));
+}
+
+function rota_nota_confirmar(array $u, int $id): void
+{
+    exigir_csrf();
+    if (nota_confirmar($id, (int) $u['id'])) {
+        flash('ok', 'Nota confirmada. Os custos já valem no histórico.');
+    } else {
+        flash('erro', 'Esta nota não está esperando revisão, ou ficou sem itens.');
+    }
+    redirecionar('/notas/' . $id);
 }
 
 function rota_nota_excluir(array $u, int $id): void
@@ -1235,7 +1247,7 @@ function rota_manual(array $u, string $m): void
 {
     if ($m !== 'POST') {
         $lojas = q('SELECT id, nome, cnpj, municipio, uf FROM estabelecimentos ORDER BY nome LIMIT 500');
-        ver('manual', ['lojas' => $lojas], 'Lancar nota manual');
+        ver('manual', ['lojas' => $lojas], 'Nota manual');
     }
 
     exigir_csrf();
@@ -1256,7 +1268,7 @@ function rota_manual(array $u, string $m): void
             continue; // linha vazia do formulario
         }
         if ($desc === '') {
-            flash('erro', 'Todo item precisa de descricao.');
+            flash('erro', 'Todo item precisa de descrição.');
             redirecionar('/manual');
         }
         $itens[] = $it;
@@ -1267,7 +1279,7 @@ function rota_manual(array $u, string $m): void
         redirecionar('/manual');
     }
     if ($loja_id <= 0 && $loja_nome === '') {
-        flash('erro', 'Escolha uma loja existente ou informe o nome de uma nova.');
+        flash('erro', 'Informe o fornecedor.');
         redirecionar('/manual');
     }
 
@@ -1326,13 +1338,15 @@ function rota_manual(array $u, string $m): void
         exec_sql('UPDATE notas SET valor_produtos = ?, valor_total = ? WHERE id = ?', [$total, $total, $nota_id]);
         $pdo->commit();
 
-        flash('ok', 'Nota lancada com ' . $n . ' item(ns).');
-        redirecionar('/notas/' . $nota_id);
+        // O codigo do rascunho volta para a tela da nota apagar so ele do aparelho.
+        $rascunho = preg_replace('/[^a-z0-9]/', '', (string) ($_POST['rascunho'] ?? '')) ?: '1';
+        redirecionar('/notas/' . $nota_id . '?lancada=' . $rascunho);
     } catch (Throwable $ex) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
-        flash('erro', 'Falha ao salvar: ' . $ex->getMessage());
+        error_log('nota manual: ' . $ex->getMessage());
+        flash('erro', 'Não consegui salvar a nota. Nada foi gravado, e o que você digitou continua aqui.');
         redirecionar('/manual');
     }
 }
@@ -1481,12 +1495,12 @@ function rota_api_nota_nova(array $u): void
     }
     if (chave_do_qrcode($qr) === null) {
         json_resposta([
-            'erro' => 'Isso nao parece um QR Code de NFC-e. Escaneie o quadradinho impresso no cupom.',
+            'erro' => 'Este não é o QR Code de um cupom fiscal. Procure o quadradinho impresso no fim do cupom.',
         ], 422);
     }
     if (stripos($qr, 'nfce.fazenda.sp.gov.br') === false) {
         json_resposta([
-            'erro' => 'Por enquanto so consigo ler NFC-e de Sao Paulo. Use o lancamento manual.',
+            'erro' => 'Por enquanto só leio cupons de São Paulo. Lance esta nota manualmente.',
         ], 422);
     }
 
@@ -1494,6 +1508,10 @@ function rota_api_nota_nova(array $u): void
 
     if ($r['duplicada']) {
         $existente = q1('SELECT status FROM notas WHERE id = ?', [$r['nota_id']]);
+
+        if ($existente && $existente['status'] === 'revisar') {
+            json_resposta(['nota_id' => $r['nota_id'], 'duplicada' => false, 'ok' => true, 'erro' => null, 'revisar' => true]);
+        }
 
         // Nota que travou em "processando" (ou deu erro) nao pode bloquear
         // uma nova tentativa: reabre e dispara de novo.
@@ -1505,14 +1523,14 @@ function rota_api_nota_nova(array $u): void
                 'duplicada'  => false,
                 'reprocessa' => true,
                 'ok'         => $d['ok'],
-                'erro'       => $d['erro'],
+                'erro'       => $d['ok'] ? null : nota_erro_texto($d['erro']),
             ], $d['ok'] ? 202 : 502);
         }
 
         json_resposta([
             'nota_id'   => $r['nota_id'],
             'duplicada' => true,
-            'mensagem'  => 'Essa nota ja foi escaneada.',
+            'mensagem'  => 'Essa nota já foi lançada.',
         ]);
     }
 
@@ -1521,7 +1539,7 @@ function rota_api_nota_nova(array $u): void
         'nota_id'   => $r['nota_id'],
         'duplicada' => false,
         'ok'        => $d['ok'],
-        'erro'      => $d['erro'],
+        'erro'      => $d['ok'] ? null : nota_erro_texto($d['erro']),
     ], $d['ok'] ? 202 : 502);
 }
 
@@ -1544,7 +1562,7 @@ function rota_api_nota_status(array $u, int $id): void
         'itens'    => (int) $n['itens'],
         'loja'     => $n['loja'],
         'total'    => $n['valor_total'] !== null ? (float) $n['valor_total'] : null,
-        'erro_msg' => $n['erro_msg'],
+        'erro_msg' => $n['status'] === 'erro' ? nota_erro_texto($n['erro_msg']) : null,
     ]);
 }
 
@@ -1592,6 +1610,8 @@ function rota_api_produto(array $u): void
         'custo_estoque' => $custo_estoque + ['estoque' => $estoque],
         'produto_id' => (int) $p['id'],
         'descricao'  => $p['descricao'],
+        'nome'       => $loja[0]['nome'] ?? nome_exibir((string) $p['descricao']),
+        'miniatura'  => $loja[0]['miniatura'] ?? produto_miniatura(nome_exibir((string) $p['descricao']), null),
         'ean'        => $p['ean'],
         'url'        => '/produtos/' . $p['id'],
         'stats'      => $stats,
@@ -1615,8 +1635,16 @@ function rota_api_produto(array $u): void
 function loja_resposta_api(?string $ean, ?int $produto_id): array
 {
     $linhas = loja_por_ean($ean, $produto_id);
+    $total  = array_sum(array_map('floatval', array_column($linhas, 'estoque')));
     return array_map(static fn($l) => [
         'pdv'        => $l['pdv'],
+        'curto'      => pdv_curto((string) $l['pdv']),
+        'externo'    => (int) $l['externo_produto_id'],
+        'baixo'      => produto_estoque_baixo($l, $total),
+        // Validade de quem esta zerado e de lote que ja saiu.
+        'validade'   => (float) $l['estoque'] > 0 ? validade_estado($l['validade']) : null,
+        'nome'       => nome_exibir((string) $l['descricao']),
+        'miniatura'  => produto_miniatura(nome_exibir((string) $l['descricao']), $l['imagem']),
         'preco'      => $l['preco_venda'] === null ? null : (float) $l['preco_venda'],
         'estoque'    => (float) $l['estoque'],
         'reservado'  => (float) $l['reservado'],
@@ -2265,7 +2293,7 @@ function rota_callback(): void
         json_resposta(['erro' => 'token invalido'], 401);
     }
 
-    $r = nota_processar_callback($p);
+    $r = nota_processar_callback($p, 'revisar'); // o n8n so traz nota lida pelo QR Code
     json_resposta($r, $r['ok'] ? 200 : 422);
 }
 

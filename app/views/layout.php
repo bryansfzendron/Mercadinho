@@ -2,6 +2,7 @@
 $usuario = usuario_atual();
 $rota    = rota_atual();
 $flashes = flash_pegar();
+$bipe_notas = $rota === '/bipar' && ($_GET['de'] ?? '') === 'notas'; // acende de onde se veio
 ?><!doctype html>
 <html lang="pt-BR">
 <head>
@@ -10,7 +11,7 @@ $flashes = flash_pegar();
 <?php $vitrine = str_starts_with($rota, '/empresa'); // quem compra: tema claro proprio ?>
 <?php $inicio = $usuario && $rota === '/';
       // As telas de gestao que ja usam o mesmo tema claro.
-      $gestao = $inicio || ($usuario && preg_match('#^/((produtos|notas)(/\d+)?|config(/.*)?|loja|catalogo(/\d+)?)$#', $rota)); ?>
+      $gestao = $inicio || ($usuario && preg_match('#^/((produtos|notas)(/\d+)?|config(/.*)?|loja|catalogo(/\d+)?|escanear|bipar|manual)$#', $rota)); ?>
 <meta name="theme-color" content="<?= $vitrine || $gestao ? '#fff8f0' : '#071c3d' ?>">
 <title><?= e($titulo) ?> · Alpha Market</title>
 <?php // O puxar-para-atualizar pede a sincronizacao por POST, e toda rota que
@@ -29,7 +30,7 @@ $flashes = flash_pegar();
 <link rel="stylesheet" href="/assets/app.css?v=85">
 <?php if ($vitrine || $gestao): ?><link rel="stylesheet" href="/assets/vitrine.css?v=2">
 <?php endif; ?>
-<?php if ($gestao): ?><link rel="stylesheet" href="/assets/gestao.css?v=6">
+<?php if ($gestao): ?><link rel="stylesheet" href="/assets/gestao.css?v=7">
 <?php endif; ?>
 </head>
 <body<?= $gestao ? ' class="vitrine gestao"' : ($vitrine ? ' class="vitrine"' : '') ?>>
@@ -87,7 +88,7 @@ $flashes = flash_pegar();
         </svg></span>Dashboard
     </a>
     <?php // Escanear, bipar e vendas sao telas de dentro: acendem o item a que pertencem. ?>
-    <a href="/notas"     class="<?= str_starts_with($rota, '/notas') || in_array($rota, ['/escanear', '/manual'], true) || str_starts_with($rota, '/importar') ? 'ativo' : '' ?>">
+    <a href="/notas"     class="<?= str_starts_with($rota, '/notas') || $bipe_notas || in_array($rota, ['/escanear', '/manual'], true) || str_starts_with($rota, '/importar') ? 'ativo' : '' ?>">
         <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M6.5 3h7l4 4v13a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/>
             <path d="M13.5 3v4h4"/>
@@ -103,7 +104,7 @@ $flashes = flash_pegar();
             <circle cx="16.5" cy="19.5" r="1.3"/>
         </svg></span>Mercado
     </a>
-    <a href="/produtos"  class="<?= str_starts_with($rota, '/produtos') || $rota === '/bipar' ? 'ativo' : '' ?>">
+    <a href="/produtos"  class="<?= str_starts_with($rota, '/produtos') || ($rota === '/bipar' && !$bipe_notas) ? 'ativo' : '' ?>">
         <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="4" y="4" width="7" height="7" rx="1.5"/>
             <rect x="13" y="4" width="7" height="7" rx="1.5"/>

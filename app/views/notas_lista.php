@@ -27,11 +27,12 @@ $filtrada = $busca !== '' || $conferir || $forn > 0;
 </div>
 
 <nav class="nt-entrada" aria-label="Lançar compra">
-    <a href="/escanear"><?= icone('camera') ?><b>Escanear</b><span>QR Code do cupom</span></a>
+    <a href="/escanear"><?= icone('qr') ?><b>Escanear</b><span>QR Code do cupom</span></a>
     <a href="/manual"><?= icone('nota') ?><b>Manual</b><span>digitar os itens</span></a>
     <a href="/importar"><?= icone('lista') ?><b>Planilha</b><span>arquivo Excel ou CSV</span></a>
-    <a href="/bipar"><?= icone('codigo') ?><b>Bipar</b><span>consultar um produto</span></a>
 </nav>
+<?php // Fora do grupo: bipar consulta, nao lanca nada. ?>
+<a class="vt-link nt-consulta" href="/bipar?de=notas"><?= icone('codigo') ?>Bipar produto: ver preço e estoque</a>
 
 <section class="gs-venda" aria-label="Total gasto">
     <nav class="gs-abas" aria-label="Período">
@@ -57,7 +58,7 @@ $filtrada = $busca !== '' || $conferir || $forn > 0;
 
 <?php if ($paradas_fora > 0): ?>
     <a class="gs-alerta" href="/notas?p=tudo&amp;f=conferir#achar"><?= icone('alerta') ?>
-        <span><?= $plural($paradas_fora, 'nota de outro período não terminou', 'notas de outros períodos não terminaram') ?> de processar.</span><b>Conferir</b></a>
+        <span><?= $plural($paradas_fora, 'nota de outro período espera', 'notas de outros períodos esperam') ?> revisão ou não terminaram de importar.</span><b>Conferir</b></a>
 <?php endif; ?>
 
 <?php // Buscar e filtrar caem aqui: no celular o resultado ficaria abaixo da dobra. ?>
@@ -110,7 +111,7 @@ $filtrada = $busca !== '' || $conferir || $forn > 0;
             <span class="pr-compra"><?= e(implode(' · ', array_filter([nota_numero($n), $n['emissao'] ? data_fmt($n['emissao']) : 'lançada em ' . data_fmt($n['quando']), $plural((int) $n['linhas'], 'linha', 'linhas')]))) ?></span>
             <span class="pr-selos"><span class="pr-selo nt-<?= $n['selo']['chave'] ?>"><?= $n['selo']['rotulo'] ?></span>
                 <?php if ($n['suspeitos'] > 0): ?><small><?= $plural($n['suspeitos'], 'item parece', 'itens parecem') ?> caixa</small><?php endif; ?></span>
-            <?php if ($n['status'] === 'erro' && $n['erro_msg']): ?><span class="nt-erro-msg"><?= e($n['erro_msg']) ?></span><?php endif; ?>
+            <?php if ($n['status'] === 'erro' && $n['erro_msg']): ?><span class="nt-erro-msg"><?= e(nota_erro_texto($n['erro_msg'])) ?></span><?php endif; ?>
         </a>
         <?php if ($n['status'] !== 'ok'): ?>
             <form method="post" action="/notas/<?= (int) $n['id'] ?>/excluir" class="nt-remover"

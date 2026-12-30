@@ -194,6 +194,8 @@ $per = notas_periodos('2027-01-31');
 checar('virada de ano', [$per['mes']['titulo'], $per['passado']['titulo'], $per['passado']['ate'], $per['passado']['antes_ate']], ['janeiro/2027', 'dezembro/2026', '2026-12-31', '2026-11-30']);
 checar('31 contra mes de 30 dias', array_slice(notas_periodos('2026-12-31')['mes'], 5), ['antes_ate' => '2026-11-30', 'contra' => 'novembro']);
 checar('manual sem suspeita nao e pendencia', nota_selo(['status' => 'ok', 'origem' => 'manual'], 0), ['chave' => 'manual', 'rotulo' => 'Manual', 'pendente' => false]);
+checar('nota lida pelo QR espera revisao', nota_selo(['status' => 'revisar', 'origem' => 'qrcode'], 0), ['chave' => 'conferir', 'rotulo' => 'A revisar', 'pendente' => true]);
+checar('erro da SEFAZ sem jargao', (bool) preg_match('/HTTP|curl|VIEWSTATE|n8n/', nota_erro_texto('Falha ao falar com a SEFAZ: curl HTTP 502') . nota_erro_texto('o n8n nao devolveu nenhum item') . nota_erro_texto(null)), false);
 checar('selos pendentes', [nota_selo(['status' => 'ok', 'origem' => 'qrcode'], 2)['rotulo'], nota_selo(['status' => 'processando', 'origem' => 'qrcode'], 0)['rotulo'], nota_selo(['status' => 'erro', 'origem' => 'qrcode'], 0)['pendente']], ['A conferir', 'Processando', true]);
 $ns = [['id' => 1, 'quando' => '2026-12-04 12:00:00', 'valor_total' => '5', 'fornecedor' => 'B'], ['id' => 2, 'quando' => '2026-12-04 12:00:00', 'valor_total' => '9', 'fornecedor' => 'Á'], ['id' => 3, 'quando' => '2026-12-01 00:00:00', 'valor_total' => null, 'fornecedor' => 'c']];
 checar('mesma hora desempata pelo id', array_column(notas_ordenar($ns, 'data'), 'id'), [2, 1, 3]);

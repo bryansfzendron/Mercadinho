@@ -99,7 +99,7 @@
             s.src = src;
             s.dataset.src = src;
             s.onload = () => ok();
-            s.onerror = () => falha(new Error('Nao consegui carregar o leitor de codigos.'));
+            s.onerror = () => falha(new Error('Não consegui carregar o leitor de códigos. Confira a internet e tente de novo.'));
             document.head.appendChild(s);
         });
     }
@@ -198,7 +198,7 @@
     async function viaZXing(video, aoLer) {
         await carregarScript(ZXING_CDN);
         if (!global.ZXing) {
-            throw new Error('Leitor de codigos indisponivel.');
+            throw new Error('O leitor de códigos não abriu neste aparelho.');
         }
 
         // Abrimos o stream aqui em vez de deixar o ZXing abrir: assim o modulo
@@ -248,7 +248,8 @@
         if (nome === 'NotReadableError') {
             return new Error('A câmera está ocupada por outro aplicativo. Feche os outros e tente de novo.');
         }
-        return e instanceof Error ? e : new Error(String(e));
+        // So passa o texto que foi escrito aqui; o do navegador vem em ingles.
+        return e && nome === 'Error' ? e : new Error('A câmera não abriu.');
     }
 
     async function iniciar(video, formatos, aoLer) {
@@ -310,10 +311,22 @@
                 : 'Toque em <strong>Ligar câmera</strong> de novo para o app pedir a permissão. ' +
                   'Se você recusou antes, libere a câmera nas configurações do app.';
         }
+        if (ehIOS() && /CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)) {
+            return 'No iPhone: abra os <strong>Ajustes</strong> do aparelho → este navegador → ' +
+                'ligue <strong>Câmera</strong>.';
+        }
         if (ehIOS()) {
             return 'No iPhone: toque em <strong>aA</strong> na barra de endereço → ' +
                 '<strong>Configurações do Site</strong> → <strong>Câmera</strong> → <strong>Permitir</strong>. ' +
                 'Assim o Safari para de perguntar a cada visita.';
+        }
+        if (/Android/.test(navigator.userAgent) && /Firefox/.test(navigator.userAgent)) {
+            return 'No Firefox: toque no <strong>cadeado</strong> ao lado do endereço → ' +
+                '<strong>Permissões</strong> → <strong>Câmera</strong> → <strong>Permitir</strong>.';
+        }
+        if (!/Android/.test(navigator.userAgent)) {
+            return 'No computador: clique no ícone à esquerda do endereço do site e mude ' +
+                '<strong>Câmera</strong> para <strong>Permitir</strong>.';
         }
         return 'No Chrome: toque no <strong>cadeado</strong> ao lado do endereço → ' +
             '<strong>Permissões</strong> → <strong>Câmera</strong> → <strong>Permitir</strong>.';

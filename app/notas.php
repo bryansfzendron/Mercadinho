@@ -75,6 +75,7 @@ function nota_coletar_local(int $nota_id, string $qr_url): array
         return ['ok' => false, 'erro' => $e->getMessage()];
     }
 
+    // Lida pelo QR Code: so vale depois que a pessoa conferir (nota_confirmar).
     $r = nota_processar_callback(callback_normalizar([
         'nota_id' => $nota_id,
         'status'  => 'ok',
@@ -82,7 +83,7 @@ function nota_coletar_local(int $nota_id, string $qr_url): array
         'itens'   => $dados['itens'],
         // nota_processar_callback() so guarda se guardar_html estiver ligado.
         'html'    => $html,
-    ]));
+    ]), 'revisar');
 
     return $r['ok'] ? ['ok' => true, 'erro' => null] : ['ok' => false, 'erro' => $r['mensagem']];
 }
@@ -216,17 +217,18 @@ function callback_normalizar(array $p): array
 /**
  * Grava o resultado que o n8n devolveu.
  *
- * @param array $p payload ja normalizado por callback_normalizar()
+ * @param array  $p      payload ja normalizado por callback_normalizar()
+ * @param string $status 'ok', ou 'revisar' para a nota esperar a conferencia
  * @return array{ok:bool, itens:int, mensagem:string}
  */
-function nota_processar_callback(array $p): array
+function nota_processar_callback(array $p, string $status = 'ok'): array
 {
     $nota_id = (int) ($p['nota_id'] ?? 0);
     if ($nota_id <= 0) {
         return ['ok' => false, 'itens' => 0, 'mensagem' => 'nota_id ausente'];
     }
 
-    $nota = q1('SELECT id, usuario_id FROM notas WHERE id = ?', [$nota_id]);
+    $nota = q1('SELECT id, usuario_id, status FROM notas WHERE id = ?', [$nota_id]);
     if (!$nota) {
         return ['ok' => false, 'itens' => 0, 'mensagem' => 'nota nao encontrada'];
     }
@@ -295,7 +297,8 @@ function nota_processar_callback(array $p): array
         $st->bindValue(':vtotal', num_br($cab['valor_total_nota'] ?? $cab['valor_total'] ?? null));
         $st->bindValue(':url',    (string) ($cab['url_consulta'] ?? '') ?: null);
         $st->bindValue(':html',   $html_gz, $html_gz === null ? PDO::PARAM_NULL : PDO::PARAM_LOB);
-        $st->bindValue(':status', 'ok');
+        // Nota ja confirmada nao volta para a fila se o retorno chegar de novo.
+        $st->bindValue(':status', $nota['status'] === 'ok' ? 'ok' : $status);
         $st->bindValue(':id',     $nota_id, PDO::PARAM_INT);
         $st->execute();
 
@@ -362,6 +365,32 @@ function nota_processar_callback(array $p): array
         nota_erro($nota_id, 'falha ao gravar: ' . $e->getMessage());
         return ['ok' => false, 'itens' => 0, 'mensagem' => $e->getMessage()];
     }
+}
+
+/** A pessoa conferiu os itens: a nota passa a valer no custo e no historico. */
+function nota_confirmar(int $nota_id, int $usuario_id): bool
+{
+    return exec_sql(
+        'UPDATE notas SET status = ? WHERE id = ? AND usuario_id = ? AND status = ?
+            AND EXISTS (SELECT 1 FROM itens i WHERE i.nota_id = notas.id)',
+        ['ok', $nota_id, $usuario_id, 'revisar']
+    ) > 0;
+}
+
+/**
+ * O erro da importacao em palavras de quem esta com o cupom na mao. O texto
+ * cru continua em erro_msg, para quem for investigar. Funcao pura.
+ */
+function nota_erro_texto(?string $cru): string
+{
+    $cru = (string) $cru;
+    if (preg_match('/nenhum item|sem itens|vazia ou curta|bloco de produtos/iu', $cru)) {
+        return 'A SEFAZ abriu a nota, mas não mostrou os itens. Tente de novo mais tarde ou lance a nota manualmente.';
+    }
+    if (preg_match('/SEFAZ|n8n|HTTP|VIEWSTATE|curl/iu', $cru)) {
+        return 'A SEFAZ não respondeu agora. Tente de novo em alguns minutos ou lance a nota manualmente.';
+    }
+    return 'Não consegui importar esta nota. Tente de novo ou lance manualmente.';
 }
 
 /** Apaga a nota e seus itens (a FK cuida dos itens). Respeita o dono. */
@@ -755,6 +784,9 @@ function nota_selo(array $n, int $suspeitos): array
 {
     if ($n['status'] === 'erro') {
         return ['chave' => 'erro', 'rotulo' => 'Erro', 'pendente' => true];
+    }
+    if ($n['status'] === 'revisar') {
+        return ['chave' => 'conferir', 'rotulo' => 'A revisar', 'pendente' => true];
     }
     if ($n['status'] !== 'ok') {
         return ['chave' => 'conferir', 'rotulo' => 'Processando', 'pendente' => true];

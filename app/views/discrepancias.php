@@ -125,5 +125,5 @@ $itens = array_values(array_filter($itens, static fn($i) => $i['conhecida'] === 
     </div>
 <?php endif; ?>
 
-<script src="/assets/scanner.js?v=3"></script>
+<script src="/assets/scanner.js?v=4"></script>
 <script src="/assets/discrepancias.js?v=2"></script>

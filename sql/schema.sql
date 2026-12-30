@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS notas (
     desconto_total       DECIMAL(14,2) NULL,
     valor_total          DECIMAL(14,2) NULL,
     origem               ENUM('qrcode','manual') NOT NULL DEFAULT 'qrcode',
-    status               ENUM('pendente','processando','ok','erro') NOT NULL DEFAULT 'pendente',
+    status               ENUM('pendente','processando','revisar','ok','erro') NOT NULL DEFAULT 'pendente',
     erro_msg             VARCHAR(500)  NULL,
     qr_url               TEXT          NULL,
     url_consulta         TEXT          NULL,

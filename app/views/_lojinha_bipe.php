@@ -13,5 +13,5 @@
     <div class="mira mira-larga"><b></b><i></i></div>
 </div>
 <div class="lj-bipe" id="lj-bipe" hidden><span role="status"></span><button type="button" id="lj-desfazer" hidden>Desfazer</button></div>
-<script src="/assets/scanner.js?v=3"></script>
+<script src="/assets/scanner.js?v=4"></script>
 <script src="/assets/lojinha-bipe.js?v=2"></script>

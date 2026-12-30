@@ -15,9 +15,10 @@ function vista(arquivo) {
     html = html.replace(/<\?php[\s\S]*?\?>/g, '');
     return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Teste</title><link rel="stylesheet" href="/assets/app.css?v=2"></head>
-<body><main class="conteudo">${html}</main>
+<title>Teste</title><link rel="stylesheet" href="/assets/app.css?v=2"><link rel="stylesheet" href="/assets/vitrine.css"><link rel="stylesheet" href="/assets/gestao.css"></head>
+<body class="vitrine gestao"><main class="conteudo">${html}</main>
 <div id="puxar" aria-live="polite"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg><span>Puxe para sincronizar</span></div>
+<script src="/assets/resposta.js"></script>
 <script src="/assets/sem-teclado.js?v=2" defer></script>
 <script src="/assets/puxar-atualizar.js?v=1" defer></script>
 <nav class="barra"><a href="/"><span>&#8962;</span>In&iacute;cio</a>
@@ -41,7 +42,7 @@ http.createServer((req, res) => {
     }
     if (url === '/manual') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        return res.end(vista('manual.php').replace('const eanInicial = teste;', "const eanInicial = '';"));
+        return res.end(vista('manual.php').replace('data-ean="teste"', 'data-ean=""'));
     }
     // Tela da loja: HTML pre-renderizado pelo renderiza-loja.php (sem MySQL).
     if (url === '/notas') {
@@ -102,6 +103,10 @@ http.createServer((req, res) => {
             custos: { pct: 11.68, condominio: 5, franquia: 5, tem_mix: true },
             minimos: { pct_variavel: 11.68, pct_fixo: 3.05, prejuizo: 1.1323, operacao: 1.1729 },
         }));
+    }
+    if (url === '/api/ean') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ nome: '', ultimo: null }));
     }
     if (url === '/api/notas') {
         res.writeHead(200, { 'Content-Type': 'application/json' });

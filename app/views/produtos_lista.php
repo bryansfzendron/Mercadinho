@@ -73,7 +73,7 @@ $estoque = static function (array $p): string {
     <?php endif; endforeach; ?>
     <label class="vf-busca"><?= icone('busca') ?><input type="search" name="q" value="<?= e($busca) ?>" placeholder="Buscar nome ou código..."
         aria-label="Buscar nome ou código" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false"></label>
-    <a class="pr-bipar" href="/bipar"><?= icone('camera') ?>Bipar</a>
+    <a class="pr-bipar" href="/bipar"><?= icone('codigo') ?>Bipar</a>
 </form>
 
 <nav class="vt-chips pr-chips" aria-label="Filtros">

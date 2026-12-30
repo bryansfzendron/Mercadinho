@@ -264,9 +264,9 @@ function discrepancias_itens(int $usuario_id, ?int $nota_id = null): array
            JOIN notas n ON n.id = i.nota_id
       LEFT JOIN estabelecimentos est ON est.id = n.estabelecimento_id
       LEFT JOIN produtos p ON p.id = i.produto_id
-          WHERE n.usuario_id = ? AND n.status = ?
+          WHERE n.usuario_id = ? AND (n.status = ? OR n.id = ?)
        ORDER BY n.emissao DESC, i.id',
-        [$usuario_id, 'ok']
+        [$usuario_id, 'ok', $nota_id ?? 0] // a nota em revisao tambem se confere
     );
 
     // Custo de cada compra por produto, para o "costuma custar".
