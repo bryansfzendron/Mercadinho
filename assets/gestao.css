@@ -481,18 +481,19 @@ a.nt-item:hover .nt-nome { text-decoration: underline; }
 /* =====================================================================
    Catalogo
    ===================================================================== */
-.ct .voltar { display: inline-flex; align-items: center; width: fit-content; min-height: 44px; margin: -.4rem 0 -.6rem; font-weight: 700; }
+.ct-topo { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin: -.6rem 0 -.7rem; color: var(--suave); font-size: .84rem; }
+.ct .voltar { display: inline-flex; align-items: center; min-height: 44px; margin: 0; font-size: 1rem; font-weight: 700; }
+.ct .gs-venda { padding: .8rem 1rem; }
 .ct .gs-rotulo { margin-top: 0; }
-.ct .gs-valor { margin-bottom: .2rem; font-size: clamp(1.9rem, 9vw, 2.5rem); }
+.ct .gs-valor { margin: 0; font-size: clamp(1.7rem, 8vw, 2.3rem); }
 .ct-linhas { margin: 0; font-size: .92rem; font-weight: 600; }
-.ct-linhas small { display: block; font-size: .82rem; font-weight: 400; }
 .ct .vf-busca { padding-right: 0; }
 .ct input[type="search"]::-webkit-search-cancel-button { display: none; }
 .ct-limpar { flex: none; width: 46px; height: 46px; padding: 0; border: 0; background: none; color: #6b5e51; font-size: 1.6rem; line-height: 1; cursor: pointer; }
 .ct [data-resultado] { scroll-margin-top: calc(7.6rem + env(safe-area-inset-top)); }
-.ct-criterio { margin: 0; }
-.ct-escolhas { flex-wrap: wrap; }
-.ct-escolhas .vf-campo:last-child { flex: 1 1 100%; }
+.ct [data-resultado] { gap: .5rem; }
+.ct .ct-criterio { margin: -.15rem 0; font-size: .8rem; line-height: 1.35; }
+.ct-escolhas .vf-campo:last-child { flex-grow: 1; }
 .ct-card { grid-template-columns: 54px minmax(0, 1fr) auto; }
 .ct-preco { display: grid; grid-template-columns: auto 18px; align-items: center; align-content: start; gap: 0 .15rem; text-align: right; white-space: nowrap; }
 .ct-preco b { font-size: 1.05rem; font-weight: 800; }
@@ -509,4 +510,4 @@ a.nt-item:hover .nt-nome { text-decoration: underline; }
 .gs-sub .ct-vencido, .gs-sub .ct-vencendo { color: #b42318; font-weight: 700; }
 .pr-carregando .ct-pdv { border-radius: 8px; background: #f8ecdf; }
 .pr-carregando .ct-pdv::before { visibility: hidden; }
-@media (min-width: 760px) { .ct-escolhas .vf-campo:last-child { flex: 1.35 1 0; } .ct .pr-escolhas { max-width: 760px; } }
+@media (min-width: 760px) { .ct .pr-escolhas { max-width: 760px; } }

@@ -35,16 +35,16 @@ foreach ($categorias as $c) {
 $criterio = [
     'com'     => $pdv_id > 0 ? '' : 'Tem estoque em pelo menos um PDV.',
     'sem'     => $pdv_id > 0 ? '' : 'Zerado em todos os PDVs. Para ver o que falta em um deles, escolha o PDV.',
-    'baixo'   => 'Tem estoque, mas no mínimo cadastrado no TouchPay ou abaixo dele, e vendeu nos últimos 7 dias.',
+    'baixo'   => 'No mínimo do TouchPay ou abaixo, e vendeu em 7 dias.',
     'diverge' => 'O estoque do TouchPay não bate com o que entrou nas notas menos o que foi vendido.',
 ][$estoque] ?? '';
 $filtrado = $busca !== '' || $estoque !== '' || $pdv_id > 0 || $categoria !== '';
 ?>
 <div class="pr gs ct" data-lista>
-<a class="voltar" href="/loja">← Loja</a>
+<div class="ct-topo"><a class="voltar" href="/loja">← Loja</a><?= puxar_linha($sync) ?></div>
 <div class="gs-ola">
     <h1>Catálogo</h1>
-    <p>O que está na prateleira dos mercadinhos<br><?= puxar_linha($sync) ?></p>
+    <p>O que está na prateleira dos mercadinhos</p>
 </div>
 <?= conta_aviso_loja() ?>
 
@@ -54,7 +54,7 @@ $filtrado = $busca !== '' || $estoque !== '' || $pdv_id > 0 || $categoria !== ''
 <section class="gs-venda" aria-label="Resumo">
     <p class="gs-rotulo">Na prateleira<?= $pdv_id > 0 ? ' em ' . e($opcoes_pdv[(string) $pdv_id]) : '' ?> · a preço de venda</p>
     <p class="gs-valor"><?= moeda($totais['valor_venda']) ?></p>
-    <p class="ct-linhas"><?= $milhar($totais['com_estoque']) ?> <?= $pdv_id > 0 ? 'produtos' : 'linhas' ?> com estoque · <?= $milhar($totais['sem_estoque']) ?> sem estoque<?= $pdv_id > 0 ? '' : '<small>Cada linha é um produto em um PDV</small>' ?></p>
+    <p class="ct-linhas"><?= $milhar($totais['com_estoque']) ?> <?= $pdv_id > 0 ? 'produtos' : 'linhas' ?> com estoque · <?= $milhar($totais['sem_estoque']) ?> sem estoque</p>
 </section>
 
 <form method="get" action="/catalogo" class="pr-busca" role="search" data-ao-vivo>
@@ -74,9 +74,9 @@ $filtrado = $busca !== '' || $estoque !== '' || $pdv_id > 0 || $categoria !== ''
 
 <form method="get" action="/catalogo" class="pr-escolhas ct-escolhas">
     <?= $ocultos(['pdv', 'cat', 'ordem']) ?>
-    <?php if (count($pdvs) > 1): ?><?= campo_escolha('pdv', 'pdv', $opcoes_pdv, (string) $pdv_id, 'Ponto de venda') ?><?php endif; ?>
-    <?= campo_escolha('etiqueta', 'cat', $opcoes_cat, $categoria, 'Categoria') ?>
-    <?= campo_escolha('lista', 'ordem', array_map(static fn (string $r): string => 'Ordenar: ' . $r, catalogo_ordens()), $ordem, 'Ordenar') ?>
+    <?php if (count($pdvs) > 1): ?><?= campo_escolha('pdv', 'pdv', $opcoes_pdv, (string) $pdv_id, 'Ponto de venda', $pdv_id > 0 ? null : 'PDV') ?><?php endif; ?>
+    <?= campo_escolha('etiqueta', 'cat', $opcoes_cat, $categoria, 'Categoria', $categoria !== '' ? null : 'Categoria') ?>
+    <?= campo_escolha('lista', 'ordem', catalogo_ordens(), $ordem, 'Ordenar', $ordem !== 'nome' ? null : 'Ordenar') ?>
 </form>
 
 <?php if (!$produtos): ?>
