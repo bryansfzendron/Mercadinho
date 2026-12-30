@@ -306,7 +306,8 @@ function repor_nota_feitos(int $nota_id, int $usuario_id): array
 function repor_linha_seguir_nota(array $l, int $usuario_id): array
 {
     $item_id = (int) ($l['dados']['nota_item_id'] ?? 0);
-    if ($item_id <= 0 || in_array($l['status'], ['gravada', 'gravando'], true)
+    // Codigo trocado na mao na conferencia vale mais que o da nota.
+    if ($item_id <= 0 || !empty($l['dados']['codigo_manual']) || !empty($l['dados']['ignorada']) || in_array($l['status'], ['gravada', 'gravando'], true)
         || isset($l['plano']['gravacao'])) {
         return $l;
     }

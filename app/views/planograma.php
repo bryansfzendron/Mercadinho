@@ -1,244 +1,122 @@
 <?php
 /**
- * Repor a gondola.
+ * Repor: o que esta acabando em cada mercadinho, do mais urgente para o menos.
+ * Cada card e um produto em UM mercadinho; "Repor" abre a ficha com o PDV e a
+ * quantidade sugerida, e so la alguma coisa e gravada.
  *
- * A unica tela do app que ESCREVE na loja de verdade. Tudo aqui vai parar no
- * TouchPay: o preco digitado e o preco que o cliente paga no caixa. Por isso
- * nada e salvo no primeiro toque — o botao mostra de/para e pede confirmacao,
- * e o servidor rele o valor antes de gravar.
- *
- * A camera e a mesma do Mercado: fica ligada enquanto se digita, porque
- * repor sao trinta bipes seguidos e soltar o aparelho a cada um faria o
- * iPhone perguntar da permissao de novo.
- *
- * @var array  $pdvs
- * @var ?string $erro
- * @var array  $log
+ * @var array  $fila      os que estao a vista, de reposicao_fila()
+ * @var int    $achou     quantos os filtros acharam @var int $total sem o de urgencia
+ * @var array  $contagem  urgencia => quantos
+ * @var array  $por_ler   PDVs cuja quantidade necessaria ainda nao foi lida
+ * @var array  $pdvs @var int $pdv_id @var string $busca @var string $urg @var ?array $sync
+ * @var array  $log       de planograma_log_agrupar()
  */
+$milhar = static fn ($n): string => number_format((float) $n, 0, ',', '.');
+$atuais = ['q' => $busca, 'pdv' => $pdv_id ?: '', 'u' => $urg];
+$link = static fn (array $troca): string => '/planograma?' . http_build_query(array_filter($troca + $atuais, static fn ($v): bool => $v !== ''));
+$selos = ['zerado' => 'Zerado', 'critico' => 'Crítico', 'necessario' => 'Abaixo do necessário'];
+$un = static fn (float $n): string => qtd_fmt($n) . ' un';
 ?>
-<?= titulo_loja() ?>
-<?= abas_loja('/planograma') ?>
-
-<?php if ($erro): ?>
-    <div class="aviso aviso-erro"><strong>TouchPay:</strong> <?= e($erro) ?></div>
-<?php endif; ?>
+<div class="pr gs ct rp" data-lista>
+<div class="ct-topo"><a class="voltar" href="/loja">← Loja</a><?= puxar_linha($sync) ?></div>
+<div class="gs-ola">
+    <h1>Repor</h1>
+    <p>O que está acabando em cada mercadinho</p>
+</div>
+<?= conta_aviso_loja() ?>
 
 <?php if (!$pdvs): ?>
-    <p class="vazio">
-        Nenhum ponto de venda sincronizado ainda.<br>
-        Puxe o espelho da loja em <a href="/config/sync">Configurações</a> primeiro.
-    </p>
+    <div class="cartao gs-vazio"><?= icone('caixa') ?><b>Nenhum ponto de venda ainda</b><span>Arraste a tela para baixo para buscar preços e estoque.</span></div>
 <?php else: ?>
-
-<div class="cartao">
-    <?= cartao_cabeca('repor', 'Repor a gôndola', 'Bipe o produto e ajuste preço, estoque e validade',
-        '<a class="ver-mais" href="/planograma/importar">Em lote' . icone('seta-dir') . '</a>', true) ?>
-    <?= mais_inicio('Como funciona', 'Esconder') ?>
-        <p class="ajuda">
-        Bipe o produto na gôndola: a ficha mostra como ele está em cada mercadinho.
-        Mude preço, entrada, necessária, crítico e validade, e no fim marque em quais
-        mercadinhos vai repor (um, alguns ou todos). Onde ele ainda não estiver no
-        planograma mas existir no cadastro, ele entra na hora. O preço pode sair da conta
-        <strong>custo × taxa</strong>, com o custo da nota do atacado, e a validade
-        mostra a que já está no estoque antes de você trocar.
-        <a href="/catalogo?ordem=validade">Ver o que vence primeiro</a>.
-    </p>
-    <?= mais_fim() ?>
-</div>
-
-<div id="planograma"
-     data-pdvs="<?= e(json_encode(array_map(static fn ($p) => [
-         'id'    => (int) $p['id'],
-         'nome'  => $p['nome'],
-         'plano' => (int) ($p['planograma_id'] ?? 0),
-     ], $pdvs), JSON_UNESCAPED_UNICODE)) ?>">
-
-    <!-- O mercadinho e a ultima pergunta, e nao a primeira: bipe, mexa na
-         ficha e so entao marque onde vai (um, dois ou todos). A ficha mostra
-         o que cada um tem hoje, entao a escolha e feita olhando os numeros. -->
-    <div class="camera-caixa larga" id="camera">
-        <video id="video" muted playsinline></video>
-        <div class="camera-espera" id="espera">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
-                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 9a2 2 0 0 1 2-2h1.6l1.2-2h6.4l1.2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
-                <circle cx="12" cy="13" r="3.4"/>
-            </svg>
-            <span id="espera-texto">Câmera desligada</span>
-        </div>
-        <div class="mira mira-larga"><b></b><i></i></div>
-        <p class="camera-dica" id="dica"></p>
+<section class="rp-bipar" aria-label="Repor bipando">
+    <div class="rp-bipar-topo">
+        <div><h2>Repor bipando</h2><p>Na gôndola, bipe o produto e ajuste preço, entrada, validade e estoque.</p></div>
+        <a href="/planograma/importar">Em lote</a>
     </div>
-
-    <div class="acoes camera-acoes">
-        <button id="btn-camera" class="botao">Ligar câmera</button>
-        <button id="btn-luz" class="botao botao-alt botao-icone" hidden>Lanterna</button>
-    </div>
-
-    <form id="pg-form" class="vf-linha pg-busca">
-        <label class="vf-busca"><?= icone('busca') ?>
-            <input id="pg-codigo" type="text" inputmode="numeric" pattern="[0-9]*"
-                   placeholder="Bipe ou digite o código" aria-label="Código" autocomplete="off">
-        </label>
-        <button type="submit" class="botao vf-filtrar">Buscar</button>
+    <form method="get" action="/planograma/ficha" data-bipar>
+        <button type="button" class="botao" data-camera><?= icone('camera') ?>Ligar câmera</button>
+        <label><input aria-label="Código de barras" name="codigo" inputmode="numeric" placeholder="ou digite o código" autocomplete="off" required></label>
+        <button type="submit" class="botao rp-abrir">Abrir</button>
     </form>
+</section>
 
-    <div id="pg-resultado"></div>
+<form method="get" action="/planograma" class="pr-busca" role="search" data-ao-vivo>
+    <?php foreach (['pdv' => $pdv_id ?: '', 'u' => $urg] as $k => $v): if ($v !== ''): ?><input type="hidden" name="<?= $k ?>" value="<?= e((string) $v) ?>"><?php endif; endforeach; ?>
+    <label class="vf-busca"><?= icone('busca') ?><input type="search" name="q" value="<?= e($busca) ?>" placeholder="Buscar nome ou código..."
+        aria-label="Buscar nome ou código" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false">
+        <button type="button" class="ct-limpar" data-limpar aria-label="Limpar busca" <?= $busca === '' ? 'hidden' : '' ?>>×</button></label>
+</form>
 
-    <?php if ($log): ?>
-        <div class="cartao recolhivel">
-        <?= cartao_cabeca('relogio', 'Últimas alterações', count($log) . ' mais recentes') ?>
-        <ul class="lista" id="pg-log">
-            <?php foreach ($log as $n_log => $l): ?>
-                <li class="<?= $n_log >= LISTA_A_VISTA ? 'extra' : '' ?>"><div class="linha-cartao">
-                    <div class="linha-topo">
-                        <span class="forte"><?= e($l['descricao'] ?: ('produto ' . $l['produto_externo_id'])) ?></span>
-                        <span class="valor<?= $l['ok'] ? '' : ' negativo' ?>">
-                            <?php if ($l['campo'] === null): ?>
-                                entrou no planograma
-                            <?php else: ?>
-                                <?= e($l['de'] ?? '—') ?> → <?= e($l['para'] ?? '—') ?>
-                            <?php endif; ?>
-                        </span>
-                    </div>
-                    <div class="linha-baixo">
-                        <span>
-                            <?= e($l['campo'] ?? $l['acao']) ?> ·
-                            <?= e($l['pdv'] ?? '—') ?> ·
-                            <?= e(data_fmt($l['criado_em'], true)) ?>
-                            <?= $l['usuario'] ? ' · ' . e($l['usuario']) : '' ?>
-                        </span>
-                    </div>
-                    <?php if (!$l['ok'] && $l['erro']): ?>
-                        <p class="ajuda"><?= e($l['erro']) ?></p>
-                    <?php endif; ?>
-                </div></li>
-            <?php endforeach; ?>
-        </ul>
-        <?= count($log) > LISTA_A_VISTA ? ver_mais_baixo('Ver todas (' . count($log) . ')') : '' ?>
-        </div>
+<div class="pr" data-resultado>
+<?php if (count($pdvs) > 1): ?>
+<nav class="vt-chips pr-chips" aria-label="Mercadinho">
+    <a href="<?= e($link(['pdv' => ''])) ?>" <?= $pdv_id === 0 ? 'aria-current="true"' : '' ?>>Todos</a>
+    <?php foreach ($pdvs as $p): ?>
+        <a href="<?= e($link(['pdv' => (int) $p['id']])) ?>" <?= $pdv_id === (int) $p['id'] ? 'aria-current="true"' : '' ?>><?= e(pdv_curto((string) $p['nome'])) ?></a>
+    <?php endforeach; ?>
+</nav>
+<?php endif; ?>
+<nav class="vt-chips pr-chips" aria-label="Urgência">
+    <a href="<?= e($link(['u' => ''])) ?>" <?= $urg === '' ? 'aria-current="true"' : '' ?>>Tudo · <?= $milhar($total) ?></a>
+    <?php foreach (reposicao_urgencias() as $chave => $rotulo): ?>
+        <a href="<?= e($link(['u' => $chave])) ?>" class="<?= $chave === 'zerado' && ($contagem[$chave] ?? 0) > 0 ? 'pr-urgente' : '' ?>" <?= $urg === $chave ? 'aria-current="true"' : '' ?>><?= $rotulo ?> · <?= $milhar($contagem[$chave] ?? 0) ?></a>
+    <?php endforeach; ?>
+</nav>
+
+<?php if ($por_ler): ?>
+    <p class="aviso aviso-info">A quantidade necessária de <strong><?= e(implode(', ', array_map(static fn (array $p): string => pdv_curto((string) $p['nome']), $por_ler))) ?></strong>
+        ainda não foi lida do TouchPay. Arraste a tela para baixo para sincronizar.</p>
+<?php endif; ?>
+
+<?php if ($fila): ?>
+<p class="gs-sub ct-criterio">Primeiro o zerado, depois quem está no crítico ou abaixo e quem está abaixo do necessário. Em cada grupo, o que mais vendeu em 30 dias e a maior falta. O estoque é o do TouchPay: confira na gôndola.</p>
+<ul class="pr-lista">
+    <?php foreach ($fila as $f):
+        $val = $f['validade'] ? validade_estado($f['validade']) : null;
+        $ficha = '/planograma/ficha?' . http_build_query(['codigo' => $f['codigo'], 'pdv' => $f['pdv_id']]);
+        $falta = max(1, $f['falta']); ?>
+        <li><div class="pr-card rp-card">
+            <?= produto_miniatura($f['nome'], $f['imagem']) ?>
+            <div class="pr-titulo">
+                <span class="pr-selos"><span class="pr-selo rp-<?= $f['urgencia'] ?>"><?= $selos[$f['urgencia']] ?> · <?= e($f['pdv']) ?></span></span>
+                <a class="pr-nome" href="<?= e($ficha) ?>"><?= e($f['nome']) ?></a>
+            </div>
+            <div class="rp-dados">
+                <p class="rp-estoque"><b><?= $un($f['estoque']) ?></b> em <?= e($f['pdv']) ?> · necessário <?= qtd_fmt($f['necessaria']) ?> · crítico <?= qtd_fmt($f['critico']) ?></p>
+                <?php if ($f['outros']): ?><p><?= e(implode(' · ', array_map(static fn (array $o): string => $o['pdv'] . ' ' . ($o['estoque'] > 0 ? $un($o['estoque']) : 'zerado'), $f['outros']))) ?></p><?php endif; ?>
+                <p><?= $f['preco'] !== null ? moeda($f['preco']) : 'sem preço' ?> · <?= $f['vendidos'] > 0 ? 'vendeu ' . qtd_fmt($f['vendidos']) . ' em 30 dias' : 'sem venda em 30 dias' ?><?php if ($val): ?> · <span class="ct-<?= $val['classe'] ?: 'normal' ?>"><?= e($val['texto']) ?></span><?php endif; ?></p>
+            </div>
+            <div class="rp-acao" data-sugestao="<?= $falta ?>">
+                <button type="button" data-passo="-1" aria-label="Menos um" <?= $falta <= 1 ? 'disabled' : '' ?>>−</button>
+                <button type="button" data-passo="1" aria-label="Mais um">+</button>
+                <a class="botao" data-repor aria-label="Repor <?= $falta ?> de <?= e($f['nome']) ?> em <?= e($f['pdv']) ?>"
+                   href="<?= e($ficha . '&' . http_build_query(['entrada' => $falta, 'estoque' => $f['estoque']])) ?>">Repor <b><?= $falta ?></b></a>
+            </div>
+        </div></li>
+    <?php endforeach; ?>
+</ul>
+<div class="pr-mais" data-mais>
+    <p aria-live="polite">Mostrando <?= $milhar(count($fila)) ?> de <?= $milhar($achou) ?> para repor · cada card é um produto em um mercadinho</p>
+    <?php if ($achou > count($fila)): ?>
+        <a class="botao botao-alt" href="<?= e($link(['n' => count($fila) + PRODUTOS_POR_PAGINA])) ?>">Mostrar mais <?= min(PRODUTOS_POR_PAGINA, $achou - count($fila)) ?></a>
     <?php endif; ?>
 </div>
-
-<script src="/assets/scanner.js?v=4"></script>
-<script src="/assets/planograma.js?v=13"></script>
-<script>
-(function () {
-    /*
-     * A camera desta tela. Mesmas regras do Mercado e do "bipar produto" —
-     * inclusive a de nao chamar getUserMedia sozinha na primeira vez da
-     * sessao, que e o que evita o iPhone perguntar da permissao em toda tela
-     * que tem camera.
-     */
-    const AUTO   = 'mercadinho:camera-auto';
-    const SESSAO = 'mercadinho:camera-sessao';
-
-    const tela   = document.getElementById('planograma');
-    if (!tela) return;
-    const video  = document.getElementById('video');
-    const caixa  = document.getElementById('camera');
-    const espera = document.getElementById('espera-texto');
-    const dica   = document.getElementById('dica');
-    const btnCam = document.getElementById('btn-camera');
-    const btnLuz = document.getElementById('btn-luz');
-    let leitor = null;
-    let luzAcesa = false;
-
-    function jaAbriuNestaSessao() {
-        try { return sessionStorage.getItem(SESSAO) === '1'; } catch (e) { return false; }
-    }
-    function marcarSessao() {
-        try { sessionStorage.setItem(SESSAO, '1'); } catch (e) { /* modo privado */ }
-    }
-    function lembrar(ligada) {
-        try { localStorage.setItem(AUTO, ligada ? '1' : '0'); } catch (e) { /* modo privado */ }
-    }
-    function querAutomatico() {
-        try { return localStorage.getItem(AUTO) !== '0'; } catch (e) { return false; }
-    }
-
-    async function ligar(automatico) {
-        if (leitor) return;
-        dica.textContent = 'Abrindo a câmera...';
-        try {
-            leitor = await Scanner.iniciar(video, Scanner.BARRAS, aoBipar);
-            caixa.classList.add('ligada');
-            btnCam.textContent = 'Desligar câmera';
-            btnCam.classList.add('botao-alt');
-            dica.textContent = 'Procurando o código de barras...';
-            btnLuz.hidden = !leitor.lanternaDisponivel();
-            lembrar(true);
-            marcarSessao();
-        } catch (e) {
-            leitor = null;
-            dica.textContent = '';
-            if (automatico) { espera.textContent = 'Toque em "Ligar câmera"'; return; }
-            espera.textContent = e.semPermissao ? 'Sem permissão de câmera' : 'Câmera indisponível';
-        }
-    }
-
-    function desligar() {
-        if (leitor) { leitor.parar(); leitor = null; }
-        caixa.classList.remove('ligada');
-        btnCam.textContent = 'Ligar câmera';
-        btnCam.classList.remove('botao-alt');
-        btnLuz.hidden = true;
-        luzAcesa = false;
-        btnLuz.classList.remove('botao-ligado');
-        espera.textContent = 'Câmera desligada';
-        dica.textContent = '';
-    }
-
-    btnCam.addEventListener('click', () => {
-        if (leitor) { lembrar(false); desligar(); return; }
-        ligar(false);
-    });
-
-    btnLuz.addEventListener('click', async () => {
-        if (!leitor) return;
-        luzAcesa = !luzAcesa;
-        const ok = await leitor.lanterna(luzAcesa);
-        if (!ok) { luzAcesa = false; btnLuz.hidden = true; return; }
-        btnLuz.classList.toggle('botao-ligado', luzAcesa);
-    });
-
-    let ultimo = '';
-    let quando = 0;
-
-    function aoBipar(codigo) {
-        // O leitor repete o mesmo codigo enquanto o produto esta na mira. Sem
-        // esta trava, o produto parado na frente da camera recarregaria a
-        // ficha por cima do que ja estava sendo digitado.
-        const agora = Date.now();
-        if (codigo === ultimo && agora - quando < 3000) return;
-        ultimo = codigo;
-        quando = agora;
-
-        if (navigator.vibrate) navigator.vibrate(60);
-        caixa.classList.add('leu');
-        setTimeout(() => caixa.classList.remove('leu'), 500);
-        dica.textContent = 'Procurando no planograma...';
-
-        tela.dispatchEvent(new CustomEvent('planograma:codigo', { detail: codigo }));
-    }
-
-    document.addEventListener('visibilitychange', () => {
-        if (!leitor) return;
-        if (document.hidden) { leitor.pausar(); } else { leitor.retomar(); }
-    });
-
-    let tentouAbrir = false;
-    async function abrirSozinha() {
-        if (tentouAbrir || !querAutomatico()) return;
-        tentouAbrir = true;
-        const estadoPerm = await Scanner.permissao();
-        if (estadoPerm === 'denied') { espera.textContent = 'Sem permissão de câmera'; return; }
-        if (estadoPerm === 'granted' || jaAbriuNestaSessao()) { ligar(true); return; }
-        espera.textContent = 'Toque em "Ligar câmera"';
-    }
-    // Sem pergunta antes: a camera ja abre com a tela.
-    abrirSozinha();
-})();
-</script>
-
+<?php elseif ($busca !== '' || ($urg !== '' && $total > 0)): ?>
+    <div class="cartao gs-vazio"><?= icone('busca') ?><b>Nada para repor com estes filtros</b><a class="botao" href="/planograma">Limpar busca e filtros</a></div>
+<?php elseif (!$por_ler): ?>
+    <div class="cartao gs-vazio"><?= icone('repor') ?><b>Nada para repor agora 🎉</b><span><?= e(ucfirst(sync_ultimo_texto(sync_ultimo()) ?? 'ainda não sincronizado')) ?>.</span></div>
 <?php endif; ?>
+</div>
+
+<?php if ($log): ?>
+<section class="cartao">
+    <div class="rp-titulo"><h2>Últimas alterações</h2><a href="/planograma/historico">Ver todas</a></div>
+    <?php require __DIR__ . '/planograma_log.php'; ?>
+</section>
+<?php endif; ?>
+<?php endif; ?>
+</div>
+<script src="/assets/scanner.js?v=4" defer></script>
+<script src="/assets/camera.js?v=1" defer></script>
+<script src="/assets/lista.js?v=2" defer></script>
+<script src="/assets/repor.js?v=1" defer></script>

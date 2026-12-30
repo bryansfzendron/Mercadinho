@@ -17,9 +17,9 @@
 
     const ROTULOS = {
         pendente:     'aguardando',
-        planograma:   'pronta · atualiza',
-        cadastro:     'pronta · entra no planograma',
-        sem_cadastro: 'sem cadastro',
+        planograma:   'já estava · atualiza',
+        cadastro:     'entra no planograma',
+        sem_cadastro: 'não reconhecido',
         pendencia:    'falta preço',
         sem_mudanca:  'nada a mudar',
         gravando:     'gravando…',
@@ -105,7 +105,22 @@
         return { parou: false };
     }
 
-    const api = { ROTULOS: ROTULOS, fila: fila, filaReconferir: filaReconferir, resumo: resumo,
+    /** A previa em uma linha por grupo: o que entra, o que ja estava, o que sobrou. */
+    function contagens(linhas) {
+        const n = (f) => linhas.filter(f).length;
+        return [
+            ['gravados', n((l) => l.status === 'gravada')],
+            ['entram no planograma', n((l) => l.status === 'cadastro')],
+            ['já estavam: só atualiza', n((l) => l.status === 'planograma')],
+            ['sem nada a mudar', n((l) => l.status === 'sem_mudanca' && !l.ignorada)],
+            ['não reconhecidos', n((l) => l.status === 'sem_cadastro')],
+            ['sem preço', n((l) => l.status === 'pendencia')],
+            ['com erro', n((l) => l.status === 'erro')],
+            ['ignorados por você', n((l) => l.ignorada)],
+        ].filter((c) => c[1] > 0);
+    }
+
+    const api = { contagens: contagens, ROTULOS: ROTULOS, fila: fila, filaReconferir: filaReconferir, resumo: resumo,
                   feitas: feitas, textoSemCadastro: textoSemCadastro, textoProgresso: textoProgresso,
                   rodar: rodar };
 
@@ -127,14 +142,15 @@
         const csrf = meta ? meta.getAttribute('content') : '';
         let fase = 'conferir';
         let ocupado = false;
+        let semNaTela = '';
 
         const el = function (id) { return doc.getElementById(id); };
 
-        async function chamar(acao, linha) {
+        async function chamar(acao, linha, corpo) {
             const r = await global.fetch('/api/planograma/lote/' + loteId + '/' + acao + '/' + linha, {
                 method: 'POST',
                 headers: { 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
-                body: '{}',
+                body: JSON.stringify(corpo || {}),
             });
             if (r.status === 401 || r.status === 419) {
                 throw new Error('Sua sessão expirou. Recarregue a página e entre de novo.');
@@ -149,16 +165,15 @@
 
         function desenhar() {
             el('lt-corpo').innerHTML = linhas.map(function (l) {
-                const muda = l.mudancas ? esc(l.mudancas) : '<span class="ajuda">—</span>';
-                const extra = [l.nota, l.pendencia, l.mensagem && l.status !== 'gravada' ? l.mensagem : '']
-                    .filter(Boolean).map(function (t) { return '<br><small class="ajuda">' + esc(t) + '</small>'; }).join('');
-                const entrada = l.entrada ? ' <small class="ajuda">(+' + esc(l.entrada) + ')</small>' : '';
-                return '<tr><td>' + l.linha + '</td>'
-                    + '<td><span class="forte">' + esc(l.descricao || l.codigo) + '</span>' + entrada
-                    + '<br><small class="ajuda">' + esc(l.codigo) + '</small></td>'
-                    + '<td>' + esc(l.pdv) + '</td>'
-                    + '<td style="white-space:normal">' + muda + extra + '</td>'
-                    + '<td><span class="selo ' + (SELOS[l.status] || '') + '">' + esc(ROTULOS[l.status] || l.status) + '</span></td></tr>';
+                const extra = [l.nota, l.pendencia, l.mensagem !== l.pendencia && l.status !== 'gravada' ? l.mensagem : '']
+                    .filter(Boolean).map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('');
+                return '<li><div><b>' + esc(l.nome || l.descricao || l.codigo) + '</b>'
+                    + '<span class="pr-selo rp-st-' + esc(l.status) + '">' + esc(l.ignorada ? 'ignorado' : ROTULOS[l.status] || l.status) + '</span>'
+                    + (l.mudancas ? '<span>' + esc(l.mudancas) + (l.entrada ? ' (+' + esc(l.entrada) + ')' : '') + '</span>' : '') + extra
+                    + '<small>' + esc(l.codigo) + ' · ' + esc(l.pdv) + '</small></div></li>';
+            }).join('');
+            el('lt-resumo').innerHTML = contagens(linhas).map(function (c) {
+                return '<li><b>' + c[1] + '</b> ' + c[0] + '</li>';
             }).join('');
 
             const r = resumo(linhas);
@@ -168,14 +183,23 @@
 
             const sem = linhas.filter(function (l) { return l.status === 'sem_cadastro'; });
             el('lt-sem').hidden = sem.length === 0;
-            el('lt-sem-lista').innerHTML = sem.map(function (l) {
-                return '<li><div class="linha-cartao"><span class="forte">' + esc(l.descricao || l.codigo)
-                    + '</span> <small class="ajuda">' + esc(l.codigo) + '</small></div></li>';
-            }).join('');
+            // So redesenha se a lista mudou: senao apagaria o que se digita nela.
+            const quais = sem.map(function (l) { return l.linha + ':' + l.codigo; }).join();
+            if (quais !== semNaTela) {
+                semNaTela = quais;
+                el('lt-sem-lista').innerHTML = sem.map(function (l) {
+                    const nome = esc(l.nome || l.descricao || l.codigo);
+                    return '<li data-linha="' + l.linha + '"><b>' + nome + '</b><small>' + esc(l.codigo) + ' · ' + esc(l.pdv) + '</small>'
+                        + '<div class="rp-corrige"><input type="text" placeholder="código certo ou nome" aria-label="Código certo ou nome de ' + nome + '" autocomplete="off">'
+                        + '<button type="button" class="botao" data-corrigir>Usar</button></div>'
+                        + '<ul class="rp-achados" hidden></ul><p class="rp-falha" role="alert"></p>'
+                        + '<button type="button" class="vt-link" data-ignorar>Ignorar este produto</button></li>';
+                }).join('');
+            }
 
             const bot = el('lt-gravar');
             bot.disabled = ocupado || r.aGravar === 0;
-            bot.textContent = r.aGravar ? 'Gravar ' + r.aGravar + ' linha(s) no TouchPay' : 'Nada para gravar';
+            bot.textContent = r.aGravar ? 'Gravar ' + r.aGravar + (r.aGravar === 1 ? ' produto' : ' produtos') + ' no TouchPay' : 'Nada para gravar';
             el('lt-repetir').hidden = r.erro === 0 || ocupado;
         }
 
@@ -212,7 +236,10 @@
 
         el('lt-gravar').addEventListener('click', function () {
             const r = resumo(linhas);
-            if (!global.confirm('Gravar ' + r.aGravar + ' linha(s) no TouchPay? Preço e estoque vão mudar na loja.')) return;
+            if (!global.confirm((el('lt-repetido') ? 'ATENÇÃO: este lote parece repetido e vai somar a entrada outra vez.\n\n' : '')
+                + 'Gravar ' + r.aGravar + (r.aGravar === 1 ? ' produto' : ' produtos') + ' em ' + raiz.getAttribute('data-destinos') + '?'
+                + (r.sem_cadastro ? ' ' + r.sem_cadastro + ' não reconhecido(s) ficam de fora.' : '')
+                + ' Preço e estoque vão mudar na loja.')) return;
             executar('gravar', fila(linhas, 'gravar', false));
         });
         el('lt-repetir').addEventListener('click', function () {
@@ -221,6 +248,60 @@
         el('lt-reconferir').addEventListener('click', function () {
             executar('conferir', filaReconferir(linhas));
         });
+        /* ---- codigos nao reconhecidos: corrigir, achar pelo nome, ignorar ---- */
+        async function resolver(li, acao, corpo) {
+            if (ocupado) return;
+            const falha = li.querySelector('.rp-falha');
+            falha.textContent = '';
+            ocupado = true;
+            desenhar();
+            try {
+                const nova = await chamar(acao, li.dataset.linha, corpo);
+                semNaTela = nova.status === 'sem_cadastro' ? semNaTela : '';
+                ocupado = false;
+                atualizar(nova);
+                if (nova.status === 'sem_cadastro') falha.textContent = 'O TouchPay também não tem este código.';
+            } catch (e) {
+                ocupado = false;
+                desenhar();
+                falha.textContent = e.message;
+            }
+        }
+        const usar = function (li) {
+            const v = li.querySelector('input').value.trim();
+            if (/^[\d\s.-]{6,}$/.test(v)) resolver(li, 'corrigir', { codigo: v });
+            else li.querySelector('.rp-falha').textContent = 'Escolha um produto da lista ou digite o código, com 6 números ou mais.';
+        };
+        const lista = el('lt-sem-lista');
+        lista.addEventListener('click', function (ev) {
+            const li = ev.target.closest('li[data-linha]');
+            const achado = ev.target.closest('[data-ean]');
+            if (achado) resolver(li, 'corrigir', { codigo: achado.dataset.ean });
+            else if (ev.target.closest('[data-corrigir]')) usar(li);
+            else if (ev.target.closest('[data-ignorar]')) resolver(li, 'ignorar');
+        });
+        lista.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter' && ev.target.tagName === 'INPUT') { ev.preventDefault(); usar(ev.target.closest('li')); }
+        });
+        let espera = 0;
+        lista.addEventListener('input', function (ev) {
+            const campo = ev.target;
+            const ul = campo.closest('li').querySelector('.rp-achados');
+            clearTimeout(espera);
+            const q = campo.value.trim();
+            if (q.length < 3 || /^[\d\s.-]+$/.test(q)) { ul.hidden = true; return; }
+            espera = setTimeout(async function () {
+                try {
+                    const d = await (await global.fetch('/api/produtos/sugerir?q=' + encodeURIComponent(q))).json();
+                    if (campo.value.trim() !== q) return;
+                    ul.innerHTML = (d.itens || []).map(function (s) {
+                        return '<li><button type="button" data-ean="' + esc(s.ean) + '">' + esc(s.nome) + '<small>' + esc(s.ean) + '</small></button></li>';
+                    }).join('') || '<li>Nenhum produto com este nome.</li>';
+                    ul.hidden = false;
+                } catch (e) { /* sem rede: fica sem sugestao */ }
+            }, 250);
+        });
+
         el('lt-copiar').addEventListener('click', function () {
             const t = textoSemCadastro(linhas);
             if (global.navigator.clipboard) {

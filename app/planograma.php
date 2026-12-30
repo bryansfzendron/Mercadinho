@@ -934,7 +934,7 @@ function pg_aplicar(array $u, array $pdv, int $planograma_id, int $pos_id,
         // preco velho ate a proxima coleta, logo depois de a pessoa te-lo trocado.
         try {
             foreach ($doPlano as $m) {
-                $coluna = ['preco' => 'preco_venda', 'critico' => 'minimo'][$m['campo']] ?? null;
+                $coluna = ['preco' => 'preco_venda', 'critico' => 'minimo', 'necessaria' => 'necessaria'][$m['campo']] ?? null;
                 if ($coluna !== null) {
                     exec_sql("UPDATE loja_itens SET $coluna = ? WHERE pdv_id = ? AND externo_produto_id = ?",
                         [$m['para'], (int) $pdv['id'], $antes['produto_id']]);
@@ -958,6 +958,13 @@ function pg_aplicar(array $u, array $pdv, int $planograma_id, int $pos_id,
         tp_estoque_definir($pos_id, $item, $doEstoque[0]['para']);
         pg_registrar($u, $pdv, $planograma_id, $antes['produto_id'], $antes['ean'], $antes['descricao'],
             'estoque', 'estoque', $doEstoque[0]['de'], $doEstoque[0]['para']);
+        // O espelho acompanha: o que acabou de ser reposto sai da fila na hora.
+        try {
+            exec_sql('UPDATE loja_itens SET estoque = ? WHERE pdv_id = ? AND externo_produto_id = ?',
+                [$doEstoque[0]['para'], (int) $pdv['id'], $antes['produto_id']]);
+        } catch (Throwable $e) {
+            error_log('espelho do estoque: ' . $e->getMessage());
+        }
     }
 
     return ['ok' => true, 'mudancas' => $mudancas, 'entrada' => $antes];
@@ -1002,6 +1009,12 @@ function planograma_para_tela(array $r): array
     if (isset($r['entrada']) && is_array($r['entrada'])) {
         unset($r['entrada']['bruto']);
     }
+    // O nome para ler; a descricao vai e volta como o TouchPay escreve.
+    foreach (['entrada', 'produto'] as $k) {
+        if (isset($r[$k]['descricao'])) {
+            $r[$k]['nome'] = nome_exibir((string) $r[$k]['descricao']);
+        }
+    }
     return $r;
 }
 
@@ -1017,4 +1030,177 @@ function planograma_log_recente(int $limite = 20): array
        ORDER BY l.id DESC
           LIMIT ' . max(1, min(100, $limite))
     );
+}
+
+// =====================================================================
+// A fila do Repor
+// =====================================================================
+
+/** As urgencias, da pior para a mais leve. */
+function reposicao_urgencias(): array
+{
+    return ['zerado' => 'Zerados', 'critico' => 'No crítico', 'necessario' => 'Abaixo do necessário'];
+}
+
+/**
+ * O que repor primeiro: uma linha por produto e PDV com estoque abaixo do
+ * necessario. Funcao pura.
+ *
+ * A ordem e a urgencia, depois o que mais vendeu ali e por fim a maior falta:
+ * so com a falta, produto parado ha meses passaria na frente do que gira.
+ *
+ * @param array $linhas   linhas de loja_itens com pdv_id e pdv (nome)
+ * @param array $vendidos "pdv-externo" => quanto vendeu em 30 dias
+ */
+function reposicao_fila(array $linhas, array $vendidos): array
+{
+    $por_produto = [];
+    foreach ($linhas as $l) {
+        $por_produto[catalogo_chave($l)][] = $l;
+    }
+    $peso = array_flip(array_keys(reposicao_urgencias()));
+    $fila = [];
+    foreach ($linhas as $l) {
+        $estoque    = (float) $l['estoque'];
+        $necessaria = (float) ($l['necessaria'] ?? 0);
+        if ($estoque >= $necessaria) {
+            continue;
+        }
+        $critico = (float) ($l['minimo'] ?? 0);
+        $fila[] = [
+            'urgencia'   => $estoque <= 0 ? 'zerado' : ($estoque <= $critico ? 'critico' : 'necessario'),
+            'codigo'     => (string) ($l['ean'] ?: $l['codigo']),
+            'nome'       => nome_exibir((string) $l['descricao']),
+            'busca'      => $l['descricao'] . ' ' . $l['ean'] . ' ' . $l['codigo'],
+            'imagem'     => $l['imagem'],
+            'pdv_id'     => (int) $l['pdv_id'],
+            'pdv'        => pdv_curto((string) $l['pdv']),
+            'estoque'    => $estoque,
+            'necessaria' => $necessaria,
+            'critico'    => $critico,
+            'falta'      => (int) ceil($necessaria - max(0.0, $estoque)),
+            'preco'      => $l['preco_venda'] !== null ? (float) $l['preco_venda'] : null,
+            // Validade de quem esta zerado e de lote que ja saiu.
+            'validade'   => $estoque > 0 ? $l['validade'] : null,
+            'vendidos'   => (float) ($vendidos[$l['pdv_id'] . '-' . $l['externo_produto_id']] ?? 0),
+            'outros'     => array_values(array_map(
+                static fn (array $o): array => ['pdv' => pdv_curto((string) $o['pdv']), 'estoque' => (float) $o['estoque']],
+                array_filter($por_produto[catalogo_chave($l)], static fn (array $o): bool => $o['pdv_id'] !== $l['pdv_id'])
+            )),
+        ];
+    }
+    usort($fila, static fn (array $a, array $b): int =>
+        [$peso[$a['urgencia']], -$a['vendidos'], -$a['falta'], $a['nome'], $a['pdv']]
+        <=> [$peso[$b['urgencia']], -$b['vendidos'], -$b['falta'], $b['nome'], $b['pdv']]);
+    return $fila;
+}
+
+/** As linhas do espelho que a fila usa: so o que esta no planograma. */
+function reposicao_linhas(): array
+{
+    return q(
+        'SELECT li.externo_produto_id, li.ean, li.codigo, li.descricao, li.imagem, li.preco_venda,
+                li.estoque, li.minimo, li.necessaria, li.validade, p.id AS pdv_id, p.nome AS pdv
+           FROM loja_itens li JOIN loja_pdvs p ON p.id = li.pdv_id
+          WHERE li.preco_venda IS NOT NULL AND p.ativo = 1 AND p.unificado_para IS NULL
+            AND ' . conta_sql('p.conta_id')
+    );
+}
+
+// =====================================================================
+// Historico das alteracoes
+// =====================================================================
+
+/**
+ * As linhas do log viradas em registros: o mesmo produto mexido pela mesma
+ * pessoa em ate 10 minutos e um registro so, com os PDVs listados. Pura.
+ *
+ * @param array $linhas de planograma_log, da mais nova para a mais velha
+ */
+function planograma_log_agrupar(array $linhas): array
+{
+    $grupos = [];
+    $aberto = []; // produto|usuario|ok => indice do grupo mais recente
+    foreach ($linhas as $l) {
+        $chave = ($l['produto_externo_id'] ?: $l['ean'] . $l['descricao']) . '|' . $l['usuario_id'] . '|' . $l['ok'];
+        $i = $aberto[$chave] ?? null;
+        if ($i === null || strtotime($grupos[$i]['desde']) - strtotime($l['criado_em']) > 600) {
+            $i = count($grupos);
+            $aberto[$chave] = $i;
+            $grupos[$i] = ['nome' => nome_exibir((string) ($l['descricao'] ?: 'produto ' . $l['produto_externo_id'])),
+                'ean' => (string) $l['ean'], 'quando' => $l['criado_em'], 'usuario' => $l['usuario'] ?? null,
+                'ok' => (bool) $l['ok'], 'erro' => $l['erro'], 'pdvs' => [], 'novos' => [], 'campos' => []];
+        }
+        $pdv = pdv_curto((string) ($l['pdv'] ?? '—'));
+        $grupos[$i]['desde'] = $l['criado_em'];
+        $grupos[$i]['pdvs'][$pdv] = $pdv;
+        if ($l['acao'] === 'incluir') {
+            $grupos[$i]['novos'][$pdv] = $pdv;
+        }
+        if ($l['campo'] !== null) {
+            // De tras para a frente: o "de" mais velho e o "para" mais novo.
+            $grupos[$i]['campos'][$l['campo']][$pdv] = ['de' => $l['de'],
+                'para' => $grupos[$i]['campos'][$l['campo']][$pdv]['para'] ?? $l['para']];
+        }
+    }
+    return $grupos;
+}
+
+/** As frases de um registro: "Preço R$ 5,00 → R$ 6,00". Pura. */
+function planograma_log_frases(array $grupo): array
+{
+    $valor = static function (string $campo, $v): string {
+        if ($v === null || $v === '') {
+            return $campo === 'validade' ? 'sem validade' : '—';
+        }
+        return match ($campo) {
+            'preco'    => moeda((float) $v),
+            'validade' => pg_data_br(pg_data_iso($v)),
+            default    => qtd_fmt((float) $v),
+        };
+    };
+    $rotulos = ['preco' => 'Preço', 'estoque' => 'Estoque', 'necessaria' => 'Necessária', 'critico' => 'Crítico', 'validade' => 'Validade'];
+    $frases = $grupo['novos'] ? ['Entrou no planograma' . (count($grupo['novos']) < count($grupo['pdvs']) ? ' de ' . implode(', ', $grupo['novos']) : '')] : [];
+    foreach ($rotulos as $campo => $rotulo) {
+        $por_pdv = $grupo['campos'][$campo] ?? [];
+        if (!$por_pdv) {
+            continue;
+        }
+        $textos = array_map(static fn (array $m): string => $valor($campo, $m['de']) . ' → ' . $valor($campo, $m['para']), $por_pdv);
+        // Igual em todos os PDVs do registro: uma vez so.
+        $frases[] = $rotulo . ' ' . (count(array_unique($textos)) === 1 && count($textos) === count($grupo['pdvs'])
+            ? reset($textos)
+            : implode(' · ', array_map(static fn (string $p, string $t): string => $p . ' ' . $t, array_keys($textos), $textos)));
+    }
+    return $frases;
+}
+
+/**
+ * Uma pagina do historico, por linha do log. A pagina estica enquanto a linha
+ * seguinte for do mesmo produto, para o registro nao se partir em dois.
+ *
+ * @return array{grupos:array, linhas:int, antes:int, proxima:?int, total:int}
+ */
+function planograma_log_pagina(int $antes, int $tamanho): array
+{
+    $onde = conta_pdv_sql('l.pdv_id');
+    $rows = q(
+        'SELECT l.*, p.nome AS pdv, u.nome AS usuario
+           FROM planograma_log l
+      LEFT JOIN loja_pdvs p ON p.id = l.pdv_id
+      LEFT JOIN usuarios  u ON u.id = l.usuario_id
+          WHERE ' . $onde . ($antes > 0 ? ' AND l.id < ' . $antes : '') . '
+       ORDER BY l.id DESC LIMIT ' . ($tamanho + 30)
+    );
+    $n = min($tamanho, count($rows));
+    while ($n > 0 && $n < count($rows) && $rows[$n]['produto_externo_id'] === $rows[$n - 1]['produto_externo_id']) {
+        $n++;
+    }
+    return [
+        'grupos'  => planograma_log_agrupar(array_slice($rows, 0, $n)),
+        'linhas'  => $n,
+        'antes'   => $antes > 0 ? (int) qv('SELECT COUNT(*) FROM planograma_log l WHERE ' . $onde . ' AND l.id >= ' . $antes) : 0,
+        'proxima' => $n < count($rows) ? (int) $rows[$n - 1]['id'] : null,
+        'total'   => (int) qv('SELECT COUNT(*) FROM planograma_log l WHERE ' . $onde),
+    ];
 }

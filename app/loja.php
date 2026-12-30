@@ -171,6 +171,7 @@ function loja_precos_do_planograma(array $entradas): array
             'preco'      => $linha['price'] ?? null,
             'minimo'     => $linha['minimumQuantity'] ?? null,
             'capacidade' => $linha['capacity'] ?? null,
+            'necessaria' => $linha['quantityToSupply'] ?? null,
             'imagem'     => $linha['productImageUrl'] ?? null,
         ];
         $id = (int) ($linha['productId'] ?? 0);
@@ -216,6 +217,7 @@ function loja_linha_do_inventario(array $item, ?array $dados): array
         'unidade'            => $item['productConversionUnitName'] ?? null,
         'minimo'             => $dados !== null ? ($dados['minimo'] ?? null) : null,
         'capacidade'         => $dados !== null ? ($dados['capacidade'] ?? null) : null,
+        'necessaria'         => $dados !== null ? ($dados['necessaria'] ?? null) : null,
         'imagem'             => $dados !== null ? ($dados['imagem'] ?? null) : null,
         'validade'           => $item['productExpirationDate'] ?? null,
     ];
@@ -578,7 +580,7 @@ function loja_processar_callback(array $p): array
         $colunas = [
             'pdv_id', 'produto_id', 'externo_produto_id', 'ean', 'codigo', 'descricao',
             'categoria', 'preco_venda', 'estoque', 'reservado', 'custo_medio',
-            'minimo', 'capacidade', 'unidade', 'imagem', 'validade', 'atualizado_em',
+            'minimo', 'capacidade', 'necessaria', 'unidade', 'imagem', 'validade', 'atualizado_em',
         ];
         $linhas = [];
 
@@ -610,6 +612,7 @@ function loja_processar_callback(array $p): array
                 num_br($it['custo_medio'] ?? 0),
                 isset($it['minimo']) && $it['minimo'] !== null ? num_br($it['minimo']) : null,
                 isset($it['capacidade']) && $it['capacidade'] !== null ? num_br($it['capacidade']) : null,
+                isset($it['necessaria']) ? num_br($it['necessaria']) : null,
                 mb_substr(trim((string) ($it['unidade'] ?? '')), 0, 10) ?: null,
                 mb_substr(trim((string) ($it['imagem'] ?? '')), 0, 500) ?: null,
                 loja_validade($it['validade'] ?? null),
@@ -1359,4 +1362,16 @@ function catalogo_ordenar(array $lista, string $ordem): array
     $chaves = array_map($valor, $lista);
     uksort($lista, static fn ($a, $b): int => $chaves[$a] <=> $chaves[$b]);
     return $lista;
+}
+
+/** Quanto cada item vendeu em 30 dias: "pdv-externo" => quantidade. */
+function loja_vendidos_30_dias(): array
+{
+    [$onde, $args] = vendas_filtro_sql(['de' => date('Y-m-d', strtotime('-30 days'))]);
+    return array_column(q(
+        "SELECT CONCAT(v.pdv_id, '-', vi.externo_produto_id) AS chave, SUM(vi.quantidade) AS n
+           FROM venda_itens vi JOIN vendas v ON v.id = vi.venda_id
+          WHERE " . $onde . ' GROUP BY v.pdv_id, vi.externo_produto_id',
+        $args
+    ), 'n', 'chave');
 }

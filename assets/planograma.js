@@ -361,7 +361,16 @@
         };
     }
 
-    const api = { numero, moeda, qtdTexto, valorTexto, precoSugerido, mudancas, frase,
+    const ROTULO_URGENCIA = { zerado: 'Zerado', critico: 'Crítico', necessario: 'Abaixo do necessário' };
+
+    /** A mesma regra da fila (reposicao_fila, no servidor). null = nao falta. */
+    function urgencia(e) {
+        const estoque = Number(e.estoque) || 0;
+        if (estoque >= (Number(e.necessaria) || 0)) return null;
+        return estoque <= 0 ? 'zerado' : (estoque <= (Number(e.critico) || 0) ? 'critico' : 'necessario');
+    }
+
+    const api = { urgencia, numero, moeda, qtdTexto, valorTexto, precoSugerido, mudancas, frase,
                   dataIso, dataBr, validadePlausivel, validadeDecidir, fraseValidade,
                   mesmosCampos, precoReferencia, valorComum, planoPdv,
                   CAMPOS, ROTULOS, FOLGA };
@@ -378,14 +387,13 @@
         const campo    = doc.getElementById('pg-codigo');
         const form     = doc.getElementById('pg-form');
         const alvo     = doc.getElementById('pg-resultado');
-        const dicaCam  = doc.getElementById('dica');
 
         // A taxa e a mesma o dia inteiro: quem repoe trabalha com uma margem
         // so. O custo muda a cada produto e por isso nao se guarda; a taxa,
         // se nao voltasse sozinha, seria digitada trinta vezes seguidas.
         const LEMBRAR_TAXA = 'mercadinho:planograma-taxa';
 
-        const AJUDA_CONTA = 'Custo × taxa vira o preço. Nenhum dos dois vai para o TouchPay.';
+        const AJUDA_CONTA = 'Preencha custo e taxa: custo × taxa vira o preço.';
 
         let pdvs = [];
         try {
@@ -405,7 +413,7 @@
         function esc(t) {
             const d = doc.createElement('div');
             d.textContent = t === null || t === undefined ? '' : String(t);
-            return d.innerHTML;
+            return d.innerHTML.replace(/"/g, '&quot;'); // vai tambem em atributo
         }
 
         function aviso(classe, html) {
@@ -413,6 +421,13 @@
         }
 
         // ---- procurar ----
+
+        let sujo = false;
+        const podeSair = () => {
+            if (sujo && !global.confirm('Sair sem salvar? O que você digitou nesta ficha será perdido.')) return false;
+            sujo = false;
+            return true;
+        };
 
         let procurando = false;
         // Custo e taxa que chegaram no link, esperando a ficha abrir.
@@ -424,7 +439,7 @@
          * do mesmo jeito — so que disputando a renovacao do token.
          */
         async function procurar(codigo) {
-            if (procurando) return;
+            if (procurando || !podeSair()) return;
             if (!repoe.length) {
                 aviso('erro', 'Nenhum mercadinho com planograma ativo no TouchPay.');
                 return;
@@ -458,7 +473,6 @@
             } finally {
                 procurando = false;
                 preencher = null;
-                if (dicaCam) dicaCam.textContent = '';
             }
         }
 
@@ -501,42 +515,72 @@
                     + '<strong>' + esc(nomes(soCadastro)) + '</strong>: marcando, ele entra.';
             }
 
-            const preco = valorComum(leituras, 'preco');
-            const nec   = valorComum(leituras, 'necessaria');
-            const cri   = valorComum(leituras, 'critico');
-            const dica  = (v, dinheiro) => (v === 'varia' ? 'cada um o seu'
-                : (v === null ? (dinheiro ? '0,00' : '0') : (dinheiro ? Number(v).toFixed(2).replace('.', ',') : qtdTexto(v))));
+            const hoje = (campo, dinheiro) => {
+                const v = valorComum(leituras, campo);
+                if (v === null) return '';
+                const t = (n) => (dinheiro ? moeda(n) : qtdTexto(n));
+                return v !== 'varia' ? 'hoje: ' + t(v)
+                    : 'hoje: ' + noPlano.map((l) => l.pdv.nome + ' ' + t(l.entrada[campo])).join(' · ');
+            };
+            const ultima = ((compras && compras.linhas) || [])[0];
+            const pagou = ultima ? Number(ultima.unitario) : 0;
+            const precoHoje = valorComum(leituras, 'preco');
+            const selos = noPlano.map((l) => ({ l: l, u: urgencia(l.entrada) })).filter((x) => x.u)
+                .map((x) => '<span class="pr-selo rp-' + x.u + '">' + ROTULO_URGENCIA[x.u] + ' · ' + esc(x.l.pdv.nome) + '</span>').join('');
 
             alvo.innerHTML =
-                '<div class="cartao" id="pg-ficha">' +
-                  '<div class="linha-topo">' +
-                    '<span class="forte">' + esc(ficha.descricao || ('produto ' + ficha.produto_id)) + '</span>' +
-                    '<span class="valor">' + esc(ficha.ean || ficha.codigo) + '</span>' +
-                  '</div>' +
-                  '<p class="ajuda">' + onde + '</p>' +
-                  blocoCompras(compras) +
-                  '<div class="pg-calc">' +
-                    '<div class="pg-campos">' +
-                      linhaAux('custo', 'Custo (R$)', '', '0,00') +
-                      linhaAux('taxa', 'Taxa (×)', taxaLembrada(), '1,90') +
+                '<div class="pr" id="pg-ficha">' +
+                  '<header class="pr-cabeca">' +
+                    '<span class="pr-foto pr-cor-1" aria-hidden="true">' + esc((ficha.descricao || '?').slice(0, 2).toUpperCase()) +
+                      (ficha.imagem ? '<img src="' + esc(ficha.imagem) + '" alt="">' : '') + '</span>' +
+                    '<div><h2 tabindex="-1" id="pg-nome">' + esc(ficha.nome || ficha.descricao || ('produto ' + ficha.produto_id)) + '</h2>' +
+                      '<p class="gs-sub">' + esc(ficha.ean || ficha.codigo) + '</p>' +
+                      (selos ? '<p class="pr-selos">' + selos + '</p>' : '') + '</div>' +
+                  '</header>' +
+                  '<p class="gs-sub">' + onde + '</p>' +
+
+                  '<section class="cartao" id="pg-estoque">' +
+                    '<h3>Quanto você colocou</h3>' +
+                    '<div id="pg-sugestao"></div>' +
+                    '<label class="rp-rotulo" for="pg-entrada" data-rotulo="entrada">Entrada (soma ao estoque)</label>' +
+                    '<div class="rp-passos">' +
+                      '<button type="button" data-soma="-1" aria-label="Menos um">−</button>' +
+                      '<input type="text" inputmode="decimal" id="pg-entrada" data-campo="entrada" value="" placeholder="0" aria-describedby="pg-ajuda-estoque" autocomplete="off">' +
+                      '<button type="button" data-soma="1" aria-label="Mais um">+</button>' +
                     '</div>' +
-                    '<p class="ajuda" id="pg-conta"></p>' +
-                  '</div>' +
-                  '<div class="pg-campos">' +
-                    linhaCampo('preco', 'Preço (R$)', dica(preco, true)) +
-                    linhaCampo('entrada', 'Entrada (soma)', '0') +
-                    linhaCampo('necessaria', 'Necessária', dica(nec, false)) +
-                    linhaCampo('critico', 'Crítico', dica(cri, false)) +
-                  '</div>' +
-                  '<label class="pg-escolha pg-exato">' +
-                    '<input type="checkbox" id="pg-exato">' +
-                    '<span>Contei a gôndola: definir o estoque exato</span>' +
-                  '</label>' +
-                  '<p class="ajuda" id="pg-ajuda-estoque"></p>' +
-                  blocoValidade(leituras) +
-                  blocoOnde(leituras, ref) +
-                  '<div id="pg-acao">' +
-                    '<button type="button" class="botao" id="pg-salvar">Salvar</button>' +
+                    '<p class="gs-sub" id="pg-ajuda-estoque"></p>' +
+                    '<label class="pg-escolha pg-exato"><input type="checkbox" id="pg-exato">' +
+                      '<span>Contei a gôndola: definir o estoque exato</span></label>' +
+                  '</section>' +
+
+                  '<section class="cartao">' +
+                    '<h3>Preço</h3>' +
+                    blocoCompras(compras) +
+                    '<div class="pg-campos">' +
+                      linhaAux('custo', 'Custo (R$)', '', '0,00', pagou > 0 ? 'última compra: ' + moeda(pagou) : 'sem compra registrada') +
+                      linhaAux('taxa', 'Taxa (×)', taxaLembrada(), '1,90',
+                          pagou > 0 && typeof precoHoje === 'number' && precoHoje > 0
+                              ? 'hoje: ' + (precoHoje / pagou).toFixed(2).replace('.', ',') + '× a última compra' : '') +
+                    '</div>' +
+                    '<p class="rp-conta" id="pg-conta" aria-live="polite"></p>' +
+                    linhaCampo('preco', 'Preço na loja (R$)', hoje('preco', true)) +
+                    '<p class="gs-sub">Só o preço vai para o TouchPay. Custo e taxa servem para a conta e ficam aqui.</p>' +
+                  '</section>' +
+
+                  '<section class="cartao"><h3>Validade</h3>' + blocoValidade(leituras) + '</section>' +
+
+                  '<section class="cartao">' +
+                    '<h3>Quanto deve ter na gôndola</h3>' +
+                    '<div class="pg-campos">' +
+                      linhaCampo('necessaria', 'Necessária', hoje('necessaria', false)) +
+                      linhaCampo('critico', 'Crítico', hoje('critico', false)) +
+                    '</div>' +
+                    '<p class="gs-sub">Campo em branco não muda nada: cada mercadinho fica com o que tem.</p>' +
+                  '</section>' +
+
+                  '<section class="cartao">' + blocoOnde(leituras, ref) + '</section>' +
+                  '<div id="pg-acao" class="cartao">' +
+                    '<button type="button" class="botao" id="pg-salvar">Conferir e salvar</button>' +
                   '</div>' +
                 '</div>';
 
@@ -547,12 +591,16 @@
             // seguinte e outro produto, com outro custo. (procurar() limpa no
             // fim, entao uma busca que falhou tambem nao deixa sobra.)
             if (preencher) {
-                aplicarPreenchimento(preencher);
+                aplicarPreenchimento(preencher, ctx);
                 preencher = null;
             }
             ligarEstoque();
             ligarValidade(leituras);
             ligarOnde();
+            ligarPrevia(ctx);
+            sujo = false;
+            doc.getElementById('pg-nome').focus({ preventScroll: true });
+            alvo.scrollIntoView({ block: 'start' });
             doc.getElementById('pg-salvar').addEventListener('click', () => resumir(ctx));
         }
 
@@ -561,12 +609,12 @@
          * so de dica: em branco e "nao mexe", e e isso que deixa a mesma ficha
          * valer para mercadinhos com precos diferentes.
          */
-        function linhaCampo(nome, rotulo, dica) {
+        function linhaCampo(nome, rotulo, hoje) {
             return '<label><span data-rotulo="' + nome + '">' + rotulo + '</span>' +
                 '<input type="text" inputmode="decimal" data-campo="' + nome + '" ' +
-                       'value="" placeholder="' + esc(dica) + '" ' +
+                       'value="" placeholder="não mudar" ' +
                        'autocomplete="off" autocorrect="off" spellcheck="false">' +
-                '</label>';
+                '<small>' + esc(hoje) + '</small></label>';
         }
 
         /**
@@ -576,12 +624,12 @@
          * procura por `data-campo`, entao o que nasce aqui nunca entra no
          * corpo do POST nem no resumo de/para.
          */
-        function linhaAux(nome, rotulo, valor, dica) {
+        function linhaAux(nome, rotulo, valor, dica, hoje) {
             return '<label>' + rotulo +
                 '<input type="text" inputmode="decimal" data-aux="' + nome + '" ' +
                        'value="' + esc(valor) + '" placeholder="' + esc(dica) + '" ' +
                        'autocomplete="off" autocorrect="off" spellcheck="false">' +
-                '</label>';
+                '<small>' + esc(hoje) + '</small></label>';
         }
 
         /**
@@ -597,7 +645,7 @@
                 return '<p class="ajuda pg-compras-vazio">Nenhuma compra registrada deste produto.</p>';
             }
             const itens = linhas.map((l) =>
-                '<li><button type="button" class="pg-compra" data-custo="' + esc(l.unitario) + '">' +
+                '<li><button type="button" class="pg-compra" aria-pressed="false" data-custo="' + esc(l.unitario) + '" data-de="' + esc(l.loja + ', ' + l.quando) + '">' +
                   '<span class="pg-compra-quando">' + esc(l.quando) +
                     '<small>' + esc(l.loja) + (l.outro ? ' · ' + esc(l.outro) : '') + '</small>' +
                   '</span>' +
@@ -612,23 +660,50 @@
             return '<div class="pg-compras">' +
                      '<p class="pg-compras-titulo"><span>Compras</span>' + mais + '</p>' +
                      '<ul class="pg-compras-lista">' + itens + '</ul>' +
-                     '<p class="ajuda">Toque numa compra para usar o preço como custo.</p>' +
+                     '<p class="gs-sub" id="pg-compra-usada" aria-live="polite">Toque numa compra para usar o preço como custo.</p>' +
                    '</div>';
         }
 
         function ligarCompras() {
             const elCusto = alvo.querySelector('[data-aux="custo"]');
-            if (!elCusto) return;
-            alvo.querySelectorAll('.pg-compra').forEach((b) => {
+            const elPreco = alvo.querySelector('[data-campo="preco"]');
+            const dito = doc.getElementById('pg-compra-usada');
+            if (!elCusto || !dito) return;
+            const botoes = alvo.querySelectorAll('.pg-compra');
+            const convite = dito.textContent;
+            let antes = null; // custo e preco de antes da compra aplicada
+            const soltar = () => {
+                botoes.forEach((b) => b.setAttribute('aria-pressed', 'false'));
+                dito.textContent = convite;
+                antes = null;
+            };
+            const por = (v) => {
+                elCusto.value = v;
+                // O evento e o que refaz a conta do preco — e o que derruba
+                // um resumo aberto, igual a digitar no campo.
+                elCusto.dispatchEvent(new Event('input', { bubbles: true }));
+            };
+            botoes.forEach((b) => {
                 b.addEventListener('click', () => {
                     const v = Number(b.dataset.custo);
                     if (!(v > 0)) return;
-                    elCusto.value = v.toFixed(2).replace('.', ',');
-                    // O evento e o que refaz a conta do preco — e o que derruba
-                    // um resumo aberto, igual a digitar no campo.
-                    elCusto.dispatchEvent(new Event('input', { bubbles: true }));
+                    const era = antes || { custo: elCusto.value, preco: elPreco.value };
+                    por(v.toFixed(2).replace('.', ','));
+                    soltar();
+                    antes = era;
+                    b.setAttribute('aria-pressed', 'true');
+                    dito.innerHTML = 'Custo de ' + esc(moeda(v)) + ' aplicado: ' + esc(b.dataset.de)
+                        + '. <button type="button" class="vt-link">Desfazer</button>';
+                    dito.querySelector('button').addEventListener('click', () => {
+                        por(era.custo);
+                        elPreco.value = era.preco;
+                        elPreco.dispatchEvent(new Event('input', { bubbles: true }));
+                        soltar();
+                    });
                 });
             });
+            // Digitou outro custo: ja nao e o daquela compra.
+            elCusto.addEventListener('input', (ev) => { if (ev.isTrusted) soltar(); });
         }
 
         function taxaLembrada() {
@@ -661,7 +736,7 @@
                     return;
                 }
                 elPreco.value = p.toFixed(2).replace('.', ',');
-                elConta.textContent = moeda(custo) + ' × ' + qtdTexto(taxa) + ' = ' + moeda(p);
+                elConta.textContent = 'custo ' + moeda(custo) + ' × ' + taxa.toFixed(2).replace('.', ',') + ' = ' + moeda(p);
             }
 
             elCusto.addEventListener('input', refazer);
@@ -679,9 +754,21 @@
         }
 
         /** Custo e taxa vindos da sugestao de promocao. */
-        function aplicarPreenchimento(p) {
+        function aplicarPreenchimento(p, ctx) {
             const elCusto = alvo.querySelector('[data-aux="custo"]');
             const elTaxa  = alvo.querySelector('[data-aux="taxa"]');
+            const elEnt = alvo.querySelector('[data-campo="entrada"]');
+            if (elEnt && numero(p.entrada) > 0) {
+                const l = ctx.leituras.filter((x) => x.pdv.id === p.pdv && x.onde === 'planograma')[0];
+                const mudou = l && p.estoque !== '' && Number(p.estoque) !== Number(l.entrada.estoque);
+                elEnt.value = qtdTexto(numero(p.entrada));
+                doc.getElementById('pg-sugestao').innerHTML = '<p class="rp-sugestao"><b>Sugestão: ' + esc(elEnt.value) + '</b> '
+                    + (l ? 'para ' + esc(l.pdv.nome) + ', que tem ' + esc(qtdTexto(l.entrada.estoque)) + ' e precisa de '
+                        + esc(qtdTexto(l.entrada.necessaria)) + '. ' : '')
+                    + 'Mude se colocou outra quantidade.'
+                    + (mudou ? '<br><b>O estoque mudou:</b> a lista mostrava ' + esc(qtdTexto(Number(p.estoque)))
+                        + ' e agora são ' + esc(qtdTexto(l.entrada.estoque)) + '.' : '') + '</p>';
+            }
             if (!elCusto || !elTaxa) return;
             if (p.custo) elCusto.value = p.custo;
             if (p.taxa) elTaxa.value = p.taxa;
@@ -706,20 +793,31 @@
             const el    = alvo.querySelector('[data-campo="entrada"]');
             const rot   = alvo.querySelector('[data-rotulo="entrada"]');
             const ajuda = doc.getElementById('pg-ajuda-estoque');
+            const bloco = doc.getElementById('pg-estoque');
+            bloco.querySelectorAll('[data-soma]').forEach((b) => b.addEventListener('click', () => {
+                el.value = qtdTexto(Math.max(0, (numero(el.value) || 0) + Number(b.dataset.soma)));
+                sujo = true;
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+            }));
             function refazer() {
+                bloco.classList.toggle('rp-exato', exato.checked);
                 if (exato.checked) {
-                    rot.textContent = 'Estoque exato';
-                    el.placeholder = '0';
-                    ajuda.innerHTML = 'O TouchPay passa a ter <strong>exatamente</strong> o número digitado. '
+                    // A quantidade colocada nao e a contagem: comeca em branco.
+                    el.value = '';
+                    doc.getElementById('pg-sugestao').innerHTML = '';
+                    rot.textContent = 'Estoque exato (substitui)';
+                    ajuda.innerHTML = '<strong>Não soma.</strong> O TouchPay passa a ter exatamente o número digitado. '
                         + 'Só vale com um mercadinho marcado.';
                 } else {
-                    rot.textContent = 'Entrada (soma)';
-                    el.placeholder = '0';
-                    ajuda.innerHTML = 'A entrada <strong>soma</strong> ao estoque de cada mercadinho marcado. '
-                        + 'Campo em branco não mexe: cada um fica com o que tem.';
+                    rot.textContent = 'Entrada (soma ao estoque)';
+                    ajuda.innerHTML = 'Soma ao estoque de cada mercadinho marcado lá embaixo. Em branco não mexe.';
                 }
             }
-            exato.addEventListener('change', refazer);
+            exato.addEventListener('change', () => {
+                if (!exato.checked) el.value = '';
+                refazer();
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+            });
             refazer();
         }
 
@@ -732,7 +830,7 @@
          */
         function blocoValidade(leituras) {
             const hoje = leituras.filter((l) => l.onde === 'planograma')
-                .map((l) => esc(l.pdv.nome) + ' <strong>' + esc(dataBr(l.entrada.validade || null)) + '</strong>');
+                .map((l) => esc(l.pdv.nome) + ' <strong>' + (l.entrada.validade ? esc(dataBr(l.entrada.validade)) : 'sem validade cadastrada') + '</strong>');
             return '<div class="pg-validade">' +
                      '<label>Validade do que estou repondo' +
                        '<input type="text" data-data="validade" inputmode="numeric" ' +
@@ -800,6 +898,7 @@
          * aquele mercadinho tem hoje, para a escolha ser feita olhando.
          */
         function blocoOnde(leituras, ref) {
+            const precoComum = valorComum(leituras, 'preco');
             const itens = leituras.map((l) => {
                 let txt;
                 let pode = true;
@@ -823,7 +922,9 @@
                          '<input type="checkbox" data-onde="' + l.pdv.id + '"' +
                            (marcado ? ' checked' : '') + (pode ? '' : ' disabled') + '>' +
                          '<span class="pg-onde-txt"><span class="forte">' + esc(l.pdv.nome) + '</span>' +
-                           '<small>' + esc(txt) + '</small></span>' +
+                           '<small>' + esc(txt) + '</small>' +
+                           (precoComum === 'varia' && l.onde === 'planograma' ? '<small class="rp-diverge">Preço diferente entre os mercadinhos</small>' : '') +
+                           '<span class="rp-previa" data-previa="' + l.pdv.id + '"></span></span>' +
                        '</label>';
             }).join('');
             const varios = leituras.filter((l) => !l.erro && (l.onde === 'planograma' || l.onde === 'cadastro')).length > 1;
@@ -834,6 +935,26 @@
                      '</div>' +
                      itens +
                    '</div>';
+        }
+
+        /** O que vai acontecer em cada mercadinho marcado, a cada tecla. */
+        function ligarPrevia(ctx) {
+            const refazer = () => {
+                const f = ficha();
+                ctx.leituras.forEach((l) => {
+                    const el = alvo.querySelector('[data-previa="' + l.pdv.id + '"]');
+                    if (!el) return;
+                    if (f.onde.indexOf(l.pdv.id) < 0) { el.innerHTML = ''; return; }
+                    if (f.exato && f.onde.length > 1) { el.innerHTML = '<b class="rp-falha">Estoque exato: marque só um mercadinho.</b>'; return; }
+                    const p = planoPdv(l, f, ctx.ref);
+                    el.innerHTML = p.erro ? '<b class="rp-falha">' + esc(p.erro) + '</b>'
+                        : (p.nada ? 'Nada muda aqui ainda.'
+                            : (p.novo ? '<b>Entra no planograma</b>' : '') + p.linhas.map((x) => '<b>' + esc(x) + '</b>').join(''));
+                });
+            };
+            alvo.querySelector('#pg-ficha').addEventListener('input', refazer);
+            alvo.querySelector('#pg-ficha').addEventListener('change', refazer);
+            refazer();
         }
 
         function ligarOnde() {
@@ -901,7 +1022,7 @@
         function voltarAoSalvar(ctx) {
             const acao = doc.getElementById('pg-acao');
             if (!acao) return;
-            acao.innerHTML = '<button type="button" class="botao" id="pg-salvar">Salvar</button>';
+            acao.innerHTML = '<button type="button" class="botao" id="pg-salvar">Conferir e salvar</button>';
             doc.getElementById('pg-salvar').addEventListener('click', () => resumir(ctx));
         }
 
@@ -959,9 +1080,10 @@
 
             const acao = doc.getElementById('pg-acao');
             acao.innerHTML =
-                '<div class="aviso aviso-info">' + blocos.join('<br><br>') + '</div>' +
+                '<h3>Confira antes de gravar</h3>' +
+                '<div class="rp-resumo">' + blocos.map((b) => '<p>' + b + '</p>').join('') + '</div>' +
                 '<div class="duas">' +
-                  '<button type="button" class="botao" id="pg-confirmar">Confirmar</button>' +
+                  '<button type="button" class="botao" id="pg-confirmar">Gravar no TouchPay</button>' +
                   '<button type="button" class="botao botao-alt" id="pg-cancelar">Voltar</button>' +
                 '</div>';
 
@@ -1035,11 +1157,19 @@
                 }
             }
 
+            sujo = false;
+            if (res.some((r) => r.ok)) {
+                try { global.sessionStorage.setItem('repor:mudou', '1'); } catch (e) { /* sem storage */ }
+            }
             const falhas = res.filter((r) => !r.ok);
             const linhas = res.map((r) => '<strong>' + esc(r.p.pdv.nome) + ':</strong> '
                 + (r.ok ? 'salvo. ' : '') + esc(r.txt));
             if (!falhas.length) {
-                aviso('ok', '<strong>Salvo.</strong><br>' + linhas.join('<br>'));
+                aviso('ok', '<strong>Salvo no TouchPay.</strong><br>' + linhas.join('<br>'));
+                alvo.insertAdjacentHTML('beforeend', '<div class="duas"><button type="button" class="botao" id="pg-proximo">Bipar o próximo</button>'
+                    + '<button type="button" class="botao botao-alt" id="pg-fila">Voltar para a lista</button></div>');
+                doc.getElementById('pg-proximo').addEventListener('click', bipar);
+                doc.getElementById('pg-fila').addEventListener('click', () => doc.querySelector('[data-voltar]').click());
                 campo.value = '';
                 return;
             }
@@ -1056,10 +1186,22 @@
             if (codigo) procurar(codigo);
         });
 
-        tela.addEventListener('planograma:codigo', (ev) => {
-            campo.value = ev.detail;
-            procurar(ev.detail);
+        const bipar = () => global.Camera.folha((codigo) => {
+            campo.value = codigo;
+            procurar(codigo);
         });
+        form.querySelector('[data-camera]').addEventListener('click', bipar);
+
+        // Mexeu e nao gravou: sair da ficha pergunta antes. O link e tratado a
+        // parte porque o iPhone nao mostra a pergunta do beforeunload.
+        alvo.addEventListener('input', (ev) => { if (ev.isTrusted) sujo = true; });
+        alvo.addEventListener('change', (ev) => { if (ev.isTrusted) sujo = true; });
+        doc.addEventListener('click', (ev) => {
+            const a = ev.target.closest('a[href]');
+            if (!a || !sujo || a.target === '_blank' || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+            if (!podeSair()) { ev.preventDefault(); ev.stopPropagation(); }
+        }, true);
+        global.addEventListener('beforeunload', (ev) => { if (sujo) ev.preventDefault(); });
 
         // Chegou de um link (a sugestao de promocao, a tela Sem planograma):
         // ja abre a ficha, com custo e taxa esperando no lugar. O PDV do link
@@ -1075,6 +1217,9 @@
                     custo: q.get('custo') || '',
                     taxa: q.get('taxa') || '',
                     promo: q.get('promo') === '1',
+                    entrada: q.get('entrada') || '',
+                    estoque: q.get('estoque') || '',
+                    pdv: pdvLink,
                 };
                 campo.value = codigo;
                 procurar(codigo);

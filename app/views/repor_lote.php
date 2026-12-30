@@ -11,56 +11,67 @@
  * @var array   $lote
  * @var array   $linhas  repor_linha_tela()
  * @var ?string $erro
+ * @var array   $parecidos repor_lotes_parecidos()
  */
+$destinos = array_values(array_unique(array_column($linhas, 'pdv')));
 ?>
+<div class="pr mn rp">
 <?php if (!empty($lote['nota_id'])): ?>
-    <a class="voltar" href="/notas/<?= (int) $lote['nota_id'] ?>">‹ Nota</a>
+    <a class="voltar" href="/notas/<?= (int) $lote['nota_id'] ?>">← Nota</a>
 <?php else: ?>
-    <a class="voltar" href="/planograma/importar">‹ Repor em lote</a>
+    <a class="voltar" href="/planograma/importar">← Repor em lote</a>
 <?php endif; ?>
-<h1>Lote <?= (int) $lote['id'] ?></h1>
-<?= abas_loja('/planograma') ?>
-<p class="ajuda"><?= e($lote['arquivo'] ?: '') ?> · <?= e(data_fmt($lote['criado_em'], true)) ?></p>
-
+<div class="gs-ola">
+    <h1>Conferir lote <?= (int) $lote['id'] ?></h1>
+    <p><?= e($lote['arquivo'] ?: '') ?> · <?= e(data_fmt($lote['criado_em'], true)) ?></p>
+</div>
+<p class="rp-destino"><?= icone('pdv') ?><span>Vai repor em <b><?= e(implode(', ', $destinos)) ?></b></span></p>
 <?php if ($erro): ?>
     <div class="aviso aviso-erro"><strong>TouchPay:</strong> <?= e($erro) ?></div>
 <?php endif; ?>
+<?php if ($parecidos): ?>
+    <div class="aviso aviso-erro" id="lt-repetido" role="alert">
+        <strong>Este lote parece repetido.</strong> Gravar vai somar a entrada outra vez.
+        <ul>
+            <?php foreach ($parecidos as $o): ?>
+                <li><a href="/planograma/lote/<?= (int) $o['id'] ?>"><?= e($o['arquivo'] ?: 'Lote ' . $o['id']) ?></a>, <?= e(data_fmt($o['criado_em'], true)) ?>: já somou entrada em <?= (int) $o['entradas'] ?> dos mesmos produtos em <?= e(pdv_curto((string) $o['pdv'])) ?>.</li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+<?php endif; ?>
 
-<div id="lote" data-lote="<?= (int) $lote['id'] ?>"
+<div id="lote" class="pr" data-lote="<?= (int) $lote['id'] ?>" data-destinos="<?= e(implode(', ', $destinos)) ?>"
      data-linhas="<?= e(json_encode($linhas, JSON_UNESCAPED_UNICODE)) ?>">
-
-    <div class="cartao">
+    <section class="cartao">
         <div class="progresso" id="lt-progresso">
             <div class="progresso-barra"><span id="lt-barra"></span></div>
-            <p class="ajuda progresso-texto" id="lt-texto"></p>
+            <p class="gs-sub progresso-texto" id="lt-texto"></p>
         </div>
-        <div class="acoes-topo">
-            <button id="lt-gravar" class="botao botao-grande" type="button" disabled>Gravar</button>
-            <button id="lt-repetir" class="botao botao-alt" type="button" hidden>Tentar de novo as que falharam</button>
-        </div>
-        <p class="ajuda" id="lt-aviso">Conferindo no TouchPay… nada é gravado nesta etapa.</p>
+        <ul class="rp-conta-lote" id="lt-resumo"></ul>
+        <p id="lt-aviso" aria-live="polite">Conferindo no TouchPay… nada é gravado nesta etapa.</p>
+        <button id="lt-gravar" class="botao" type="button" disabled>Gravar</button>
+        <button id="lt-repetir" class="botao botao-alt" type="button" hidden>Tentar de novo as que falharam</button>
         <?php if (!empty($lote['nota_id'])): ?>
-            <p><a class="botao botao-alt" href="/notas/<?= (int) $lote['nota_id'] ?>/repor">Repor o resto da nota em outro PDV</a></p>
+            <a class="botao botao-alt" href="/notas/<?= (int) $lote['nota_id'] ?>/repor">Repor o resto da nota em outro PDV</a>
         <?php endif; ?>
-    </div>
+    </section>
 
-    <div class="cartao" id="lt-sem" hidden>
-        <h2>Sem cadastro no TouchPay</h2>
-        <p class="ajuda">Estes produtos não existem nem no planograma nem no cadastro. Peça o cadastro e depois use “Conferir de novo”.</p>
-        <ul class="lista" id="lt-sem-lista"></ul>
-        <div class="acoes-topo">
-            <a class="botao botao-alt" href="/planograma/lote/<?= (int) $lote['id'] ?>/sem-cadastro.csv">⇩ Baixar lista (CSV)</a>
+    <section class="cartao" id="lt-sem" hidden>
+        <h2>Códigos não reconhecidos</h2>
+        <p class="gs-sub">O TouchPay não tem estes códigos. Corrija o código, busque pelo nome ou ignore. Eles não entram na gravação.</p>
+        <ul class="rp-sem" id="lt-sem-lista"></ul>
+        <p class="gs-sub">O produto não existe lá? Peça o cadastro com a lista e depois confira de novo.</p>
+        <div class="rp-dois">
+            <a class="botao botao-alt" href="/planograma/lote/<?= (int) $lote['id'] ?>/sem-cadastro.csv">Baixar lista (CSV)</a>
             <button id="lt-copiar" class="botao botao-alt" type="button">Copiar texto</button>
-            <button id="lt-reconferir" class="botao botao-alt" type="button">Conferir de novo</button>
         </div>
-    </div>
+        <button id="lt-reconferir" class="botao botao-alt" type="button">Conferir de novo</button>
+    </section>
 
-    <div class="tabela-rolante">
-        <table class="tabela">
-            <thead><tr><th>#</th><th>Produto</th><th>PDV</th><th>O que muda</th><th>Situação</th></tr></thead>
-            <tbody id="lt-corpo"></tbody>
-        </table>
-    </div>
+    <section class="cartao">
+        <h2>Produtos do lote</h2>
+        <ul class="rp-log" id="lt-corpo"></ul>
+    </section>
 </div>
-
-<script src="/assets/repor-lote.js?v=1"></script>
+</div>
+<script src="/assets/repor-lote.js?v=2"></script>

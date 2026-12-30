@@ -188,6 +188,9 @@ CREATE TABLE IF NOT EXISTS loja_itens (
     custo_medio        DECIMAL(14,4) NULL,
     minimo             DECIMAL(14,3) NULL,
     capacidade         DECIMAL(14,3) NULL,
+    -- Quantas unidades o planograma pede naquele PDV: a fila do Repor e
+    -- necessaria menos estoque.
+    necessaria         DECIMAL(14,3) NULL,
     unidade            VARCHAR(10)   NULL,
     imagem             VARCHAR(500)  NULL,
     -- A validade que o TouchPay tem para ESTE item de inventario. E uma data

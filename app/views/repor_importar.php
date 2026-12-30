@@ -10,16 +10,12 @@
  * @var ?string $arquivo
  */
 ?>
-<a class="voltar" href="/planograma">‹ Repor</a>
-<h1>Repor em lote</h1>
-<?= abas_loja('/planograma') ?>
-
-<p class="ajuda">
-    Reponha vários produtos de uma vez: baixe o modelo, preencha uma linha por produto
-    (<strong>entrada</strong> soma ao estoque que já está no TouchPay) e envie. Você confere
-    o que vai mudar antes de gravar. Produto que não existe no TouchPay não é criado:
-    sai numa lista para você pedir o cadastro.
-</p>
+<div class="pr mn rp">
+<a class="voltar" href="/planograma">← Repor</a>
+<div class="gs-ola">
+    <h1>Repor em lote</h1>
+    <p>Vários produtos de uma vez, por planilha. Você confere tudo antes de gravar.</p>
+</div>
 
 <?php if ($erros): ?>
     <div class="aviso aviso-erro">
@@ -35,55 +31,53 @@
 <?php endif; ?>
 
 <?php if (!$pdvs): ?>
-    <p class="vazio">Nenhum ponto de venda sincronizado ainda. Puxe o espelho da loja em <a href="/config/sync">Configurações</a>.</p>
+    <div class="cartao gs-vazio"><?= icone('caixa') ?><b>Nenhum ponto de venda ainda</b><span>Puxe o espelho da loja em Configurações › Sincronizar.</span></div>
 <?php else: ?>
-    <div class="cartao">
+    <section class="cartao">
         <h2>1. Baixe o modelo</h2>
-        <div class="acoes-topo">
-            <a class="botao botao-grande" href="/planograma/importar/modelo.xlsx">⇩ Modelo Excel (.xlsx)</a>
-            <a class="botao botao-alt" href="/planograma/importar/modelo.csv">⇩ Modelo CSV (;)</a>
+        <p class="gs-sub">Uma linha por produto. A <b>entrada</b> soma ao estoque do TouchPay e campo vazio não muda nada. A aba “Instruções” explica cada coluna.</p>
+        <div class="rp-dois">
+            <a class="botao botao-alt" href="/planograma/importar/modelo.xlsx">Excel (.xlsx)</a>
+            <a class="botao botao-alt" href="/planograma/importar/modelo.csv">CSV (;)</a>
         </div>
-        <p class="ajuda">A aba "Instruções" explica cada coluna. Campo vazio = o app não mexe naquele dado.</p>
-    </div>
+    </section>
 
     <form class="cartao" method="post" action="/planograma/importar" enctype="multipart/form-data">
         <?= csrf_campo() ?>
         <h2>2. Envie preenchida</h2>
-        <label>Ponto de venda (quando a linha não trouxer o seu)
+        <label>Para qual mercadinho?
             <select name="pdv">
-                <?php foreach ($pdvs as $p): $ok = (int) ($p['planograma_id'] ?? 0) > 0; ?>
-                    <option value="<?= (int) $p['id'] ?>"<?= (int) $p['id'] === $pdv_sel ? ' selected' : '' ?><?= $ok ? '' : ' disabled' ?>>
-                        <?= e($p['nome']) ?><?= $ok ? '' : ' — sem planograma' ?>
-                    </option>
+                <option value="0"<?= $pdv_sel === 0 ? ' selected' : '' ?>>Escolha (ou use a coluna “pdv” da planilha)</option>
+                <?php foreach ($pdvs as $p): $tem = (int) ($p['planograma_id'] ?? 0) > 0; ?>
+                    <option value="<?= (int) $p['id'] ?>"<?= (int) $p['id'] === $pdv_sel ? ' selected' : '' ?><?= $tem ? '' : ' disabled' ?>><?= e(pdv_curto((string) $p['nome'])) ?><?= $tem ? '' : ' — sem planograma' ?></option>
                 <?php endforeach; ?>
             </select>
         </label>
-        <label>Taxa padrão (preço = custo × taxa, quando só há custo)
+        <p class="gs-sub">Vale para as linhas sem mercadinho próprio. Sem escolha aqui nem na planilha, nada é lido.</p>
+        <label>Taxa padrão
             <input type="text" name="taxa" inputmode="decimal" value="<?= e($taxa) ?>">
         </label>
+        <p class="gs-sub">Usada só nas linhas com custo e sem preço: custo × taxa = preço.</p>
         <label>Arquivo .xlsx ou .csv (até 2 MB, 500 produtos)
             <input type="file" name="arquivo" accept=".xlsx,.csv,text/csv" required>
         </label>
-        <button class="botao botao-grande" type="submit">Ler planilha</button>
+        <button class="botao" type="submit">Ler e conferir</button>
     </form>
 <?php endif; ?>
 
 <?php if ($lotes): ?>
+<section class="cartao">
     <h2>Lotes recentes</h2>
-    <ul class="lista">
-        <?php foreach ($lotes as $l): ?>
+    <ul class="rp-log">
+        <?php foreach ($lotes as $l): $total = (int) $l['total']; $fora = (int) $l['sem_cadastro']; ?>
             <li><a href="/planograma/lote/<?= (int) $l['id'] ?>">
-                <div class="linha-topo">
-                    <span class="forte"><?= e($l['arquivo'] ?: ('Lote ' . $l['id'])) ?></span>
-                    <span class="valor"><?= (int) $l['gravadas'] ?>/<?= (int) $l['total'] ?> gravadas</span>
-                </div>
-                <div class="linha-baixo">
-                    <span><?= e(data_fmt($l['criado_em'], true)) ?></span>
-                    <?php if ((int) $l['sem_cadastro'] > 0): ?>
-                        <span class="selo selo-pendente"><?= (int) $l['sem_cadastro'] ?> sem cadastro</span>
-                    <?php endif; ?>
-                </div>
+                <b><?= e($l['arquivo'] ?: 'Lote ' . $l['id']) ?></b>
+                <span><?= $total - $fora ?> de <?= $total ?> reconhecidos · <?= (int) $l['gravadas'] ?> gravados<?= $fora ? ' · <span class="rp-falha">' . $fora . ' sem cadastro</span>' : '' ?></span>
+                <span><?= (int) $l['entradas'] > 0 ? 'Gerou entrada em ' . (int) $l['entradas'] . ((int) $l['entradas'] === 1 ? ' produto' : ' produtos') : 'Não gerou entrada' ?></span>
+                <small><?= e(implode(', ', array_map('pdv_curto', array_filter(explode('|', (string) $l['pdvs'])))) ?: 'sem mercadinho') ?><?= $l['nota_id'] ? ' · nota ' . (int) $l['nota_id'] : ' · planilha' ?> · <?= e(data_fmt($l['criado_em'], true)) ?></small>
             </a></li>
         <?php endforeach; ?>
     </ul>
+</section>
 <?php endif; ?>
+</div>

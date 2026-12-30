@@ -524,7 +524,9 @@ function repor_linha_tela(array $l): array
         'linha'     => $l['linha'],
         'codigo'    => $l['codigo'],
         'descricao' => ($plano['descricao'] ?? '') ?: $l['descricao'],
-        'pdv'       => (string) ($l['dados']['pdv'] ?? ''),
+        'nome'      => nome_exibir((string) (($plano['descricao'] ?? '') ?: $l['descricao'])),
+        'pdv'       => pdv_curto((string) ($l['dados']['pdv'] ?? '')),
+        'ignorada'  => !empty($l['dados']['ignorada']),
         'entrada'   => $l['dados']['entrada'] ?? null,
         'validade'  => $l['dados']['validade'] ?? null,
         'status'    => $l['status'],
@@ -595,6 +597,9 @@ function repor_conferir_linha(int $lote_id, int $linha, int $usuario_id): ?array
     }
     // O que ja foi gravado (ou esta sendo) nao se reconfere.
     if (in_array($l['status'], ['gravada', 'gravando'], true)) {
+        return repor_linha_tela($l);
+    }
+    if (!empty($l['dados']['ignorada'])) {
         return repor_linha_tela($l);
     }
     // O item pode ter sido corrigido na nota depois que o lote nasceu.
@@ -715,16 +720,85 @@ function repor_gravar_linha(array $u, int $lote_id, int $linha): ?array
 function repor_lotes_recentes(int $usuario_id, int $limite = 5): array
 {
     return q(
-        'SELECT p.id, p.arquivo, p.criado_em,
+        'SELECT p.id, p.arquivo, p.criado_em, p.nota_id,
                 COUNT(l.id) AS total,
+                GROUP_CONCAT(DISTINCT d.nome ORDER BY d.nome SEPARATOR \'|\') AS pdvs,
+                SUM(l.status = \'gravada\' AND l.dados REGEXP \'"entrada":[0-9]\') AS entradas,
                 SUM(l.status = ?) AS gravadas,
                 SUM(l.status = ?) AS sem_cadastro
            FROM planograma_lotes p
       LEFT JOIN planograma_lote_linhas l ON l.lote_id = p.id
+      LEFT JOIN loja_pdvs d ON d.id = l.pdv_id
           WHERE p.usuario_id = ?
        GROUP BY p.id
        ORDER BY p.id DESC
           LIMIT ' . max(1, min(20, $limite)),
         ['gravada', 'sem_cadastro', $usuario_id]
+    );
+}
+
+/**
+ * Troca o codigo que o TouchPay nao conhece e devolve a linha para conferir.
+ * So vale para "sem cadastro": o resto ja achou o produto.
+ *
+ * @return ?array a linha para a tela, ou ['erro' => texto]; null se nao existe
+ */
+function repor_linha_corrigir(int $lote_id, int $linha, int $usuario_id, string $codigo): ?array
+{
+    $l = repor_linha_carregar($lote_id, $linha, $usuario_id);
+    if (!$l) {
+        return null;
+    }
+    $novo = mercado_chave($codigo);
+    if ($novo === null) {
+        return ['erro' => 'Código inválido: use o código de barras, com 6 números ou mais.'];
+    }
+    if (q1('SELECT 1 FROM planograma_lote_linhas WHERE lote_id = ? AND pdv_id = ? AND codigo = ? AND id <> ?',
+        [$lote_id, $l['pdv_id'], $novo, $l['id']])) {
+        return ['erro' => 'Este código já está em outra linha deste lote, no mesmo mercadinho.'];
+    }
+    $dados = ['codigo' => $novo, 'codigo_manual' => true] + $l['dados'];
+    $mudou = exec_sql(
+        'UPDATE planograma_lote_linhas SET codigo = ?, dados = ?, plano = NULL, mensagem = NULL, status = ?
+          WHERE id = ? AND status = ?',
+        [$novo, json_encode($dados, JSON_UNESCAPED_UNICODE), 'pendente', $l['id'], 'sem_cadastro']
+    );
+    return $mudou ? repor_conferir_linha($lote_id, $linha, $usuario_id) : repor_linha_tela($l);
+}
+
+/** "Ignorar": a linha sem cadastro sai da lista de pendencias, de proposito. */
+function repor_linha_ignorar(int $lote_id, int $linha, int $usuario_id): ?array
+{
+    $l = repor_linha_carregar($lote_id, $linha, $usuario_id);
+    if ($l && $l['status'] === 'sem_cadastro') {
+        exec_sql('UPDATE planograma_lote_linhas SET dados = ?, status = ?, mensagem = ? WHERE id = ?',
+            [json_encode(['ignorada' => true] + $l['dados'], JSON_UNESCAPED_UNICODE), 'sem_mudanca', 'Ignorado por você.', $l['id']]);
+        $l = repor_linha_carregar($lote_id, $linha, $usuario_id);
+    }
+    return $l ? repor_linha_tela($l) : null;
+}
+
+/**
+ * Este lote vai somar de novo o que outro ja somou? Mesmo mercadinho e metade
+ * dos codigos (ou mais) daquele mercadinho em comum, da mesma nota ou das
+ * ultimas 24 horas. So conta quem gravou entrada: lote so conferido nao
+ * mexeu em nada, e a mesma nota em outro PDV e uso normal.
+ */
+function repor_lotes_parecidos(array $lote, int $usuario_id): array
+{
+    return q(
+        'SELECT o.id, o.arquivo, o.criado_em, d.nome AS pdv, COUNT(*) AS iguais,
+                SUM(b.status = \'gravada\' AND b.dados REGEXP \'"entrada":[0-9]\') AS entradas
+           FROM planograma_lote_linhas a
+           JOIN planograma_lote_linhas b ON b.codigo = a.codigo AND b.pdv_id = a.pdv_id AND b.lote_id < a.lote_id
+           JOIN planograma_lotes o ON o.id = b.lote_id
+      LEFT JOIN loja_pdvs d ON d.id = b.pdv_id
+          WHERE a.lote_id = ? AND o.usuario_id = ?
+            AND (o.nota_id = ? OR o.criado_em >= ? - INTERVAL 1 DAY)
+       GROUP BY o.id, o.arquivo, o.criado_em, a.pdv_id, d.nome
+         HAVING entradas > 0 AND COUNT(*) * 2 >= (SELECT COUNT(*) FROM planograma_lote_linhas t
+                                                   WHERE t.lote_id = ? AND t.pdv_id = a.pdv_id)
+       ORDER BY o.id DESC LIMIT 5',
+        [(int) $lote['id'], $usuario_id, $lote['nota_id'], $lote['criado_em'], (int) $lote['id']]
     );
 }

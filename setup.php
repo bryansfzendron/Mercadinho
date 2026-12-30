@@ -80,6 +80,7 @@ function migracoes(): array
         ],
         'loja_itens' => [
             'validade' => 'DATE NULL AFTER imagem',
+            'necessaria' => 'DECIMAL(14,3) NULL AFTER capacidade',
         ],
         'itens' => [
             'valor_total_liquido'    => 'DECIMAL(14,2) NOT NULL DEFAULT 0 AFTER desconto',

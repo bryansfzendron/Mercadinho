@@ -56,6 +56,8 @@ function despachar(string $rota): void
     if (preg_match('#^/catalogo/(\d+)$#', $rota, $mm)) { rota_catalogo_ficha($u, (int) $mm[1]); return; }
     if ($rota === '/lojinha' || str_starts_with($rota, '/lojinha/')) { rota_lojinha_admin($u, $rota, $m); return; }
     if ($rota === '/planograma') { rota_planograma($u); return; }
+    if ($rota === '/planograma/ficha') { rota_planograma_ficha($u); return; }
+    if ($rota === '/planograma/historico') { rota_planograma_historico(); return; }
     if ($rota === '/planograma/importar') { rota_repor_importar($u, $m); return; }
     if ($rota === '/planograma/importar/modelo.xlsx') { rota_repor_modelo('xlsx'); return; }
     if ($rota === '/planograma/importar/modelo.csv')  { rota_repor_modelo('csv'); return; }
@@ -67,7 +69,7 @@ function despachar(string $rota): void
         rota_repor_sem_cadastro($u, (int) $mm[1]);
         return;
     }
-    if (preg_match('#^/api/planograma/lote/(\d+)/(conferir|gravar)/(\d+)$#', $rota, $mm) && $m === 'POST') {
+    if (preg_match('#^/api/planograma/lote/(\d+)/(conferir|gravar|corrigir|ignorar)/(\d+)$#', $rota, $mm) && $m === 'POST') {
         rota_api_repor_linha($u, (int) $mm[1], $mm[2], (int) $mm[3]);
         return;
     }
@@ -630,6 +632,46 @@ function produtos_buscar_ids(string $busca): array
 }
 
 /** Catalogo da loja: tudo que veio do TouchPay, nao so o que voce ja comprou. */
+/** Repor: a fila do que esta acabando. So le o espelho; quem grava e a ficha. */
+function rota_planograma(array $u): void
+{
+    // Links antigos (promocoes, favoritos) abriam a ficha por aqui.
+    if (trim((string) ($_GET['codigo'] ?? '')) !== '') {
+        redirecionar('/planograma/ficha?' . http_build_query($_GET));
+    }
+    $busca   = trim((string) ($_GET['q'] ?? ''));
+    $urg     = isset(reposicao_urgencias()[$_GET['u'] ?? '']) ? (string) $_GET['u'] : '';
+    $mostrar = max(PRODUTOS_POR_PAGINA, (int) ($_GET['n'] ?? 0));
+    $pdvs    = loja_resumo();
+    $pdv_id  = (int) ($_GET['pdv'] ?? 0);
+    $pdv_id  = in_array($pdv_id, array_map('intval', array_column($pdvs, 'id')), true) ? $pdv_id : 0;
+
+    $linhas = reposicao_linhas();
+    // PDV sem nenhuma quantidade necessaria lida: a fila dele nao esta vazia,
+    // esta por ler. Sem isto a tela diria "nada para repor".
+    $lidos = array_flip(array_column(array_filter($linhas, static fn (array $l): bool => $l['necessaria'] !== null), 'pdv_id'));
+    $por_ler = array_values(array_filter($pdvs, static fn (array $p): bool => !isset($lidos[$p['id']]) && ($pdv_id === 0 || (int) $p['id'] === $pdv_id)));
+
+    $fila = reposicao_fila($linhas, loja_vendidos_30_dias());
+    if ($pdv_id > 0) {
+        $fila = array_filter($fila, static fn (array $f): bool => $f['pdv_id'] === $pdv_id);
+    }
+    foreach (array_filter(explode(' ', normalizar_texto($busca)), 'strlen') as $w) {
+        $fila = array_filter($fila, static fn (array $f): bool => str_contains(normalizar_texto($f['busca']), $w));
+    }
+    $contagem = array_count_values(array_column($fila, 'urgencia'));
+    $total    = count($fila);
+    if ($urg !== '') {
+        $fila = array_filter($fila, static fn (array $f): bool => $f['urgencia'] === $urg);
+    }
+    $achou = count($fila);
+    $fila  = array_slice($fila, 0, $mostrar);
+    $sync  = q1('SELECT status FROM sync_estado WHERE fonte = ?', [sync_chave('loja')]);
+    $log   = array_slice(planograma_log_agrupar(planograma_log_recente(60)), 0, 4);
+
+    ver('planograma', compact('pdvs', 'pdv_id', 'busca', 'urg', 'fila', 'achou', 'total', 'contagem', 'por_ler', 'sync', 'log'), 'Repor');
+}
+
 /**
  * Repor a gondola: bipar o produto e mexer no planograma do TouchPay.
  *
@@ -638,14 +680,10 @@ function produtos_buscar_ids(string $busca): array
  * ficou guardado, senao repor trinta produtos custaria trinta consultas so
  * para descobrir a mesma coisa trinta vezes.
  */
-function rota_planograma(array $u): void
+function rota_planograma_ficha(array $u): void
 {
     if (!conta_pode_touchpay()) {
-        ver('planograma', [
-            'pdvs' => [],
-            'erro' => conta_aviso_sem_touchpay(),
-            'log'  => [],
-        ], 'Repor');
+        ver('planograma_ficha', ['pdvs' => [], 'erro' => conta_aviso_sem_touchpay()], 'Repor');
     }
 
     // Painel fora do ar nao pode deixar a tela em branco: os PDVs do espelho
@@ -660,11 +698,16 @@ function rota_planograma(array $u): void
 
     // "Todos" no fim da ficha marca o que esta nesta lista: PDV que sumiu do
     // painel ficaria marcado e daria 404 na gravacao.
-    ver('planograma', [
+    ver('planograma_ficha', [
         'pdvs' => repor_pdvs_vivos(planograma_pdvs(), $vivos),
         'erro' => $erro,
-        'log'  => planograma_log_recente(10),
     ], 'Repor');
+}
+
+/** Todas as alteracoes feitas pelo app no TouchPay, da mais nova para a mais velha. */
+function rota_planograma_historico(): void
+{
+    ver('planograma_historico', planograma_log_pagina(max(0, (int) ($_GET['antes'] ?? 0)), 50), 'Alterações no Repor');
 }
 
 /** O que foi bipado: planograma, cadastro, ou lugar nenhum. */
@@ -933,6 +976,9 @@ function rota_repor_lote(array $u, int $id): void
         'lote'   => $dados['lote'],
         'linhas' => array_map('repor_linha_tela', $dados['linhas']),
         'erro'   => $erro,
+        // Lote que ja terminou nao vai somar mais nada.
+        'parecidos' => array_filter($dados['linhas'], static fn (array $l): bool => in_array($l['status'], ['pendente', 'planograma', 'cadastro', 'erro'], true))
+            ? repor_lotes_parecidos($dados['lote'], (int) $u['id']) : [],
     ], 'Repor em lote');
 }
 
@@ -957,9 +1003,13 @@ function rota_api_repor_linha(array $u, int $lote, string $acao, int $linha): vo
 {
     exigir_csrf();
     try {
-        $r = $acao === 'gravar'
-            ? repor_gravar_linha($u, $lote, $linha)
-            : repor_conferir_linha($lote, $linha, (int) $u['id']);
+        $r = match ($acao) {
+            'gravar'   => repor_gravar_linha($u, $lote, $linha),
+            'corrigir' => repor_linha_corrigir($lote, $linha, (int) $u['id'],
+                (string) (json_decode((string) file_get_contents('php://input'), true)['codigo'] ?? '')),
+            'ignorar'  => repor_linha_ignorar($lote, $linha, (int) $u['id']),
+            default    => repor_conferir_linha($lote, $linha, (int) $u['id']),
+        };
     } catch (TouchPayErro $e) {
         json_resposta(['erro' => $e->getMessage()], 502);
     }
@@ -985,13 +1035,7 @@ function rota_loja(array $u): void
         $estoque = ''; // a conta das notas e da empresa inteira, nao de um PDV
     }
 
-    [$onde, $args] = vendas_filtro_sql(['de' => date('Y-m-d', strtotime('-30 days'))]);
-    $vendidos = array_column(q(
-        "SELECT CONCAT(v.pdv_id, '-', vi.externo_produto_id) AS chave, SUM(vi.quantidade) AS n
-           FROM venda_itens vi JOIN vendas v ON v.id = vi.venda_id
-          WHERE " . $onde . ' GROUP BY v.pdv_id, vi.externo_produto_id',
-        $args
-    ), 'n', 'chave');
+    $vendidos = loja_vendidos_30_dias();
 
     $todos = catalogo_agrupar(
         loja_listar('', 0, 'nome', '', 100000),
