@@ -722,3 +722,61 @@ html:has(.mn-fixa) { scroll-padding: 5rem 0 calc(11rem + env(safe-area-inset-bot
 @media (min-width: 700px) {
     .rp:not([data-lista]) { width: 100%; max-width: 760px; margin-inline: auto; }
 }
+
+/* ---------- Sem planograma ---------- */
+.vitrine .sp .botao:not(.botao-alt):not(:disabled) { background: var(--laranja-escuro); }
+.sp .botao { font-size: 1rem; }
+.sp-barra { height: 8px; margin: .7rem 0 .35rem; overflow: hidden; border-radius: 99px; background: rgba(110, 34, 4, .5); }
+.sp-barra span { display: block; height: 100%; border-radius: 99px; background: #fff; }
+.sp-linha { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.sp-linha .pr-escolhas { margin: 0; }
+.sp-secao { margin-top: .8rem; }
+.sp-secao h2 { margin: 0; font-size: 1.1rem; font-weight: 800; }
+.sp-card { grid-template-columns: 54px minmax(0, 1fr) auto; align-content: start; }
+.sp-card:hover { border-color: var(--borda); }
+.sp-card h3.pr-nome { margin: 0; font-size: 1rem; }
+.sp-custo { margin: 0; text-align: right; white-space: nowrap; }
+.sp-custo small { display: block; color: var(--suave); font-size: .7rem; font-weight: 700; letter-spacing: .05em; }
+.sp-custo b { font-weight: 800; }
+.sp-corpo { grid-column: 1 / -1; display: grid; gap: .45rem; }
+.sp-corpo > * { margin: 0; }
+.sp-corpo .gs-sub { line-height: 1.4; }
+.sp-corpo .gs-sub b { color: var(--texto); }
+.sp-alerta { padding: .55rem .7rem; border-radius: 12px; background: #fdeadd; color: #8a3606; font-size: .88rem; line-height: 1.4; }
+.sp-alerta[hidden], .sp-cadastro:empty, .sp-msg:empty { display: none; }
+.sp-alerta a, .sp-alerta .vt-link { color: #8a3606; font-weight: 700; text-decoration: underline; }
+.sp-cadastro:not(.sp-alerta) { color: #0e6b4c; font-size: .86rem; font-weight: 600; }
+.sp-rotulo { padding: 0; color: var(--suave); font-size: .84rem; font-weight: 700; }
+.sp-pdvs { min-width: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+.sp-pdvs legend { margin-bottom: .3rem; }
+.sp-pdvs label { position: relative; margin: 0; }
+.gestao .sp-pdvs input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.sp-pdvs span { display: flex; align-items: center; min-height: 44px; padding: 0 .85rem; border: 1px solid #e6d3bf; border-radius: 22px; background: #fff; color: var(--texto); font-size: .92rem; font-weight: 700; }
+.sp-pdvs span::before { content: "+"; margin-right: .4rem; color: var(--suave); }
+.sp-pdvs input:checked + span { border-color: var(--laranja-escuro); background: #fdeadd; color: #8a3606; }
+.sp-pdvs input:checked + span::before { content: "✓"; color: inherit; }
+.sp-pdvs input:focus-visible + span { outline: 3px solid var(--laranja-escuro); outline-offset: 2px; }
+.sp-pdvs .sp-dentro span { border-color: #b5dccb; background: #e3f3ec; color: #0e6b4c; }
+.sp-pdvs .sp-dentro span::before { content: "✓"; color: inherit; }
+.sp-campos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.sp-campos label { margin: 0; font-size: .8rem; font-weight: 700; }
+.sp-campos input { min-height: 48px; margin: .25rem 0 0; padding: 0 .6rem; font-size: 1.1rem; font-weight: 800; }
+.sp-corpo > .botao { width: 100%; }
+.sp .botao:disabled { background: #efe6dc; color: #6f6257; cursor: default; }
+.sp-msg { font-size: .9rem; line-height: 1.5; }
+.sp-saidas { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
+.sp-saidas .vt-link { display: inline-flex; align-items: center; min-height: 44px; }
+.sp-codigo { display: flex; gap: .5rem; }
+.sp-codigo input { flex: 1; min-width: 0; min-height: 48px; margin: 0; }
+.sp-codigo .botao { flex: none; display: flex; align-items: center; width: auto; min-height: 48px; margin: 0; padding: 0 .85rem; }
+.sp-codigo svg { width: 22px; height: 22px; }
+.sp-feito { background: #f4fbf8; }
+.sp-feito .sp-campos, .sp-feito .sp-alerta, .sp-feito .gs-sub, .sp-feito [data-incluir], .sp-feito .sp-saidas { display: none; }
+.sp-saiu { display: flex; align-items: center; justify-content: space-between; gap: .8rem; min-height: 56px; padding: .4rem .9rem; border: 1px dashed #e6d3bf; border-radius: 16px; color: var(--suave); }
+.sp-saiu .vt-link { flex: none; min-height: 44px; }
+.sp-previa { display: grid; grid-template-columns: auto 1fr; gap: .35rem 1rem; margin: .8rem 0 0; }
+.sp-previa dt { color: var(--suave); }
+.sp-previa dd { margin: 0; font-weight: 800; }
+@media (min-width: 700px) {
+    .sp .pr-lista { align-items: start; }
+}

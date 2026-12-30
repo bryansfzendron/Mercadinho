@@ -369,6 +369,18 @@ CREATE TABLE IF NOT EXISTS touchpay_sessao (
     PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- "Nao e de gondola": produto comprado que nunca vai para o planograma (copo,
+-- insumo, limpeza). Sai da fila do Sem planograma e pode voltar.
+CREATE TABLE IF NOT EXISTS sem_planograma_ignorados (
+    conta_id   INT UNSIGNED NOT NULL DEFAULT 0,
+    produto_id INT UNSIGNED NOT NULL,
+    usuario_id INT UNSIGNED NULL,
+    criado_em  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (conta_id, produto_id),
+    CONSTRAINT fk_spi_produto FOREIGN KEY (produto_id)
+        REFERENCES produtos (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ---------------------------------------------------------------------
 -- Diario das alteracoes feitas NO TOUCHPAY pela tela de repor.
 --

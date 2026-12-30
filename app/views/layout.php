@@ -11,7 +11,7 @@ $bipe_notas = $rota === '/bipar' && ($_GET['de'] ?? '') === 'notas'; // acende d
 <?php $vitrine = str_starts_with($rota, '/empresa'); // quem compra: tema claro proprio ?>
 <?php $inicio = $usuario && $rota === '/';
       // As telas de gestao que ja usam o mesmo tema claro.
-      $gestao = $inicio || ($usuario && preg_match('#^/((produtos|notas)(/\d+)?|config(/.*)?|loja|catalogo(/\d+)?|escanear|bipar|manual|planograma(/.*)?)$#', $rota)); ?>
+      $gestao = $inicio || ($usuario && preg_match('#^/((produtos|notas)(/\d+)?|config(/.*)?|loja|catalogo(/\d+)?|escanear|bipar|manual|sem-planograma|planograma(/.*)?)$#', $rota)); ?>
 <meta name="theme-color" content="<?= $vitrine || $gestao ? '#fff8f0' : '#071c3d' ?>">
 <title><?= e($titulo) ?> · Alpha Market</title>
 <?php // O puxar-para-atualizar pede a sincronizacao por POST, e toda rota que
@@ -30,7 +30,7 @@ $bipe_notas = $rota === '/bipar' && ($_GET['de'] ?? '') === 'notas'; // acende d
 <link rel="stylesheet" href="/assets/app.css?v=85">
 <?php if ($vitrine || $gestao): ?><link rel="stylesheet" href="/assets/vitrine.css?v=2">
 <?php endif; ?>
-<?php if ($gestao): ?><link rel="stylesheet" href="/assets/gestao.css?v=8">
+<?php if ($gestao): ?><link rel="stylesheet" href="/assets/gestao.css?v=9">
 <?php endif; ?>
 </head>
 <body<?= $gestao ? ' class="vitrine gestao"' : ($vitrine ? ' class="vitrine"' : '') ?>>

@@ -31,7 +31,7 @@ if ($tem_loja) {
         $resumir('repor', $pl($baixo, 'item acabando', 'itens acabando'), ['pede', $n($baixo)]);
     }
     if ($fora) {
-        $resumir('fora', $pl($fora, 'comprado fora', 'comprados fora') . ' do planograma, somando os PDVs', ['pede', $n($fora)]);
+        $resumir('fora', $pl($fora, 'produto comprado fora', 'produtos comprados fora') . ' do planograma', ['pede', $n($fora)]);
     }
     if ($margem > 0) {
         $resumir('margens', $pl($margem, 'item', 'itens') . ' com fator abaixo de ' . number_format($fator, 2, ',', '.'), ['pede', $n($margem)]);

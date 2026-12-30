@@ -1144,7 +1144,8 @@ function sem_planograma_listar(string $busca = ''): array
                 COUNT(*)            AS vezes,
                 MAX(n.emissao)      AS ultima,
                 SUBSTRING_INDEX(GROUP_CONCAT(i.valor_unitario_liquido ORDER BY n.emissao DESC, i.id DESC), \',\', 1) AS custo,
-                SUBSTRING_INDEX(GROUP_CONCAT(i.quantidade ORDER BY n.emissao DESC, i.id DESC), \',\', 1) AS qtd
+                SUBSTRING_INDEX(GROUP_CONCAT(i.quantidade ORDER BY n.emissao DESC, i.id DESC), \',\', 1) AS qtd,
+                SUBSTRING_INDEX(GROUP_CONCAT(n.id ORDER BY n.emissao DESC, i.id DESC), \',\', 1) AS nota_id
            FROM itens i
            JOIN notas n    ON n.id = i.nota_id
            JOIN produtos pr ON pr.id = i.produto_id
@@ -1234,7 +1235,7 @@ function sem_planograma_repor(array $u, int $pdv_id, string $codigo, float $prec
     $plano = repor_plano($achado, $item);
     $m = repor_dados_salvar($plano, $item);
     $r = planograma_salvar($u, $pdv_id, $m['dados']);
-    return ['ok' => !empty($r['ok']), 'msg' => !empty($r['ok']) ? 'Reposto no planograma.' : 'O TouchPay não aceitou.'];
+    return ['ok' => !empty($r['ok']), 'msg' => !empty($r['ok']) ? 'Reposto no planograma.' : 'O TouchPay não confirmou tudo. O produto pode ter entrado sem o estoque.'];
 }
 
 // ---------------------------------------------------------------------
@@ -1374,4 +1375,177 @@ function loja_vendidos_30_dias(): array
           WHERE " . $onde . ' GROUP BY v.pdv_id, vi.externo_produto_id',
         $args
     ), 'n', 'chave');
+}
+
+/** Acima disto a tela pede para olhar o preco de novo: 95% da loja custa menos de R$ 25. */
+const SEM_PLANOGRAMA_PRECO_ALTO = 30.0;
+
+/**
+ * A fila do Sem planograma: UM registro por produto, com os PDVs onde falta.
+ * O criterio de quem falta e o de sem_planograma_listar(); aqui so se agrupa
+ * e se junta o que outros cadastros ja sabem (nome, foto, estoque). Pura.
+ *
+ * @param array $grupos    sem_planograma_listar()
+ * @param array $loja      linhas de loja_itens com preco: ean, produto_id, descricao, categoria, imagem, estoque, pdv_id, pdv
+ * @param array $nomes     ean => nome legivel guardado
+ * @param array $incluidos "pdv-ean" => true: ja incluido depois da ultima leitura do TouchPay
+ * @param array $fornecedores nota_id => nome
+ */
+function sem_planograma_agrupar(array $grupos, array $loja, array $nomes, array $incluidos, array $fornecedores, ?string $hoje = null): array
+{
+    $por_ean = [];
+    $por_id  = [];
+    foreach ($loja as $l) {
+        if ((string) $l['ean'] !== '') {
+            $por_ean[(string) $l['ean']][] = $l;
+        }
+        if ($l['produto_id'] !== null) {
+            $por_id[(int) $l['produto_id']][] = $l;
+        }
+    }
+    $fila = [];
+    foreach ($grupos as $g) {
+        foreach ($g['itens'] as $p) {
+            $ean = (string) $p['ean'];
+            if ($ean !== '' && isset($incluidos[$g['pdv']['id'] . '-' . $ean])) {
+                continue;
+            }
+            $id = (int) $p['id'];
+            if (!isset($fila[$id])) {
+                $onde  = $por_id[$id] ?? ($ean !== '' ? ($por_ean[$ean] ?? []) : []);
+                $custo = (float) $p['custo'];
+                $ref   = $p['ref_preco'] !== null ? (float) $p['ref_preco'] : null;
+                $fila[$id] = [
+                    'id'       => $id,
+                    'ean'      => $ean,
+                    'nome'     => nome_exibir((string) ($onde[0]['descricao'] ?? $nomes[$ean] ?? $p['descricao'])),
+                    'original' => (string) $p['descricao'],
+                    'imagem'   => current(array_filter(array_column($onde, 'imagem'))) ?: null,
+                    'categoria' => (string) (current(array_filter(array_column($onde, 'categoria'))) ?: ''),
+                    'vende_em' => array_map(static fn (array $l): array => ['pdv' => pdv_curto((string) $l['pdv']), 'estoque' => (float) $l['estoque']], $onde),
+                    'custo'    => $custo,
+                    'qtd'      => (int) round((float) $p['qtd']),
+                    'vezes'    => (int) $p['vezes'],
+                    'ultima'   => (string) $p['ultima'],
+                    'dias'     => max(0, (int) floor((strtotime($hoje ?? date('Y-m-d')) - strtotime(substr((string) $p['ultima'], 0, 10))) / 86400)),
+                    'nota_id'  => (int) $p['nota_id'],
+                    'fornecedor' => (string) ($fornecedores[(int) $p['nota_id']] ?? ''),
+                    // A mesma regra de sempre: igual ao outro mercado, senao custo x 2.
+                    'preco'    => $ref ?? ($custo > 0 ? round($custo * 2, 2) : null),
+                    'ref_pdv'  => $ref !== null ? pdv_curto((string) $p['ref_pdv']) : null,
+                    'parado'   => $custo * (float) $p['qtd'],
+                    'pdvs'     => [],
+                ];
+            }
+            $fila[$id]['pdvs'][(int) $g['pdv']['id']] = pdv_curto((string) $g['pdv']['nome']);
+        }
+    }
+    return $fila;
+}
+
+/** As ordens da fila. */
+function sem_planograma_ordens(): array
+{
+    return ['recentes' => 'Compra mais recente', 'valor' => 'Maior valor parado', 'nome' => 'Nome (A–Z)'];
+}
+
+function sem_planograma_ordenar(array $fila, string $ordem): array
+{
+    usort($fila, static fn (array $a, array $b): int => match ($ordem) {
+        'nome'  => $a['nome'] <=> $b['nome'],
+        'valor' => [$b['parado'], $a['nome']] <=> [$a['parado'], $b['nome']],
+        default => [$b['ultima'], $a['nome']] <=> [$a['ultima'], $b['nome']],
+    });
+    return $fila;
+}
+
+/**
+ * Outro cadastro que parece o mesmo produto: tem TODAS as palavras do nome.
+ * So acusa com duas palavras de 4 letras ou mais; nome abreviado de nota nao
+ * da para comparar, e chutar seria pior do que calar. Pura.
+ *
+ * @param array $nomes ean => nome, dos produtos que a loja ja vende
+ */
+function sem_planograma_parecido(string $nome, string $ean, array $nomes): ?array
+{
+    $palavras = array_filter(explode(' ', normalizar_texto($nome)), static fn (string $w): bool => strlen($w) >= 2);
+    if (count(array_filter($palavras, static fn (string $w): bool => strlen($w) >= 4 && !ctype_digit($w[0]))) < 2) {
+        return null;
+    }
+    foreach ($nomes as $outro => $n) {
+        if ((string) $outro !== $ean && !array_diff($palavras, explode(' ', normalizar_texto($n)))) {
+            return ['ean' => (string) $outro, 'nome' => nome_exibir($n)];
+        }
+    }
+    return null;
+}
+
+/**
+ * Tudo que a tela e o mapa da Loja usam: a fila, quem saiu dela por nao ser de
+ * gondola e quantos foram resolvidos em 30 dias.
+ *
+ * @return array{fila:array, ignorados:array, por_ler:array, resolvidos:int, lidos:int}
+ */
+function sem_planograma_fila(): array
+{
+    $grupos = sem_planograma_listar();
+    $loja = q(
+        'SELECT li.ean, li.produto_id, li.descricao, li.categoria, li.imagem, li.estoque, p.id AS pdv_id, p.nome AS pdv
+           FROM loja_itens li JOIN loja_pdvs p ON p.id = li.pdv_id
+          WHERE li.preco_venda IS NOT NULL AND p.ativo = 1 AND p.unificado_para IS NULL AND ' . conta_sql('p.conta_id') . '
+       ORDER BY p.nome'
+    );
+    // O espelho so ganha a linha nova na proxima leitura do TouchPay: ate la,
+    // quem o proprio app incluiu nao volta para a fila.
+    $incluidos = array_fill_keys(array_column(q(
+        "SELECT CONCAT(l.pdv_id, '-', l.ean) AS k FROM planograma_log l JOIN loja_pdvs p ON p.id = l.pdv_id
+          WHERE l.acao = 'incluir' AND l.campo IS NULL AND l.ok = 1 AND l.ean IS NOT NULL
+            AND (p.atualizado_em IS NULL OR l.criado_em >= p.atualizado_em) AND " . conta_pdv_sql('l.pdv_id')
+    ), 'k'), true);
+    $itens = array_merge([], ...array_column($grupos, 'itens'));
+    $lista = static fn (array $v): string => implode(',', array_fill(0, count($v), '?'));
+    $eans  = array_values(array_unique(array_filter(array_column($itens, 'ean'))));
+    $notas = array_values(array_unique(array_column($itens, 'nota_id')));
+    $nomes = $eans ? array_column(q('SELECT ean, nome FROM ean_nomes WHERE ean IN (' . $lista($eans) . ')', $eans), 'nome', 'ean') : [];
+    $forn  = $notas ? array_column(q('SELECT n.id, e.nome FROM notas n JOIN estabelecimentos e ON e.id = n.estabelecimento_id
+                                       WHERE n.id IN (' . $lista($notas) . ')', $notas), 'nome', 'id') : [];
+
+    $fila = sem_planograma_agrupar($grupos, $loja, $nomes, $incluidos, $forn);
+    $vendidos = array_column(array_filter($loja, static fn (array $l): bool => (string) $l['ean'] !== ''), 'descricao', 'ean');
+    foreach ($fila as $id => $p) {
+        // Quem tem codigo proprio e outro produto (outra marca, outro sabor).
+        $fila[$id]['parecido'] = $p['ean'] === '' ? sem_planograma_parecido($p['original'], '', $vendidos) : null;
+    }
+
+    $fora = array_column(q('SELECT produto_id, criado_em FROM sem_planograma_ignorados WHERE conta_id = ?', [(int) conta_atual()]), 'criado_em', 'produto_id');
+    $ignorados = array_intersect_key($fila, $fora);
+    $fila = array_diff_key($fila, $fora);
+
+    $mes = date('Y-m-d H:i:s', strtotime('-30 days'));
+    $entraram = array_column(q(
+        "SELECT DISTINCT l.ean FROM planograma_log l WHERE l.acao = 'incluir' AND l.campo IS NULL AND l.ok = 1
+            AND l.ean IS NOT NULL AND l.criado_em >= ? AND " . conta_pdv_sql('l.pdv_id'),
+        [$mes]
+    ), 'ean');
+    return [
+        'fila'       => $fila,
+        'ignorados'  => $ignorados,
+        'por_ler'    => array_map(static fn (array $g): string => pdv_curto((string) $g['pdv']['nome']),
+            array_values(array_filter($grupos, static fn (array $g): bool => !$g['sincronizado']))),
+        'lidos'      => count(array_filter(array_column($grupos, 'sincronizado'))),
+        // Entrou num PDV e ainda falta em outro nao esta resolvido.
+        'resolvidos' => count(array_diff($entraram, array_column($fila, 'ean')))
+            + count(array_filter(array_intersect_key($fora, $ignorados), static fn (string $d): bool => $d >= $mes)),
+    ];
+}
+
+/** "Não é de gôndola" e o caminho de volta. */
+function sem_planograma_ignorar(int $produto_id, bool $ignorar, int $usuario_id): void
+{
+    if ($ignorar) {
+        exec_sql('INSERT IGNORE INTO sem_planograma_ignorados (conta_id, produto_id, usuario_id) VALUES (?, ?, ?)',
+            [(int) conta_atual(), $produto_id, $usuario_id]);
+    } else {
+        exec_sql('DELETE FROM sem_planograma_ignorados WHERE conta_id = ? AND produto_id = ?', [(int) conta_atual(), $produto_id]);
+    }
 }

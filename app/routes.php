@@ -73,10 +73,8 @@ function despachar(string $rota): void
         rota_api_repor_linha($u, (int) $mm[1], $mm[2], (int) $mm[3]);
         return;
     }
-    if ($rota === '/sem-planograma') {
-        $busca = trim((string) ($_GET['q'] ?? ''));
-        ver('sem_planograma', ['grupos' => sem_planograma_listar($busca), 'busca' => $busca], 'Sem planograma');
-    }
+    if ($rota === '/sem-planograma') { rota_sem_planograma(); return; }
+    if ($rota === '/api/sem-planograma/produto' && $m === 'POST') { rota_api_sem_planograma_produto($u); return; }
     if ($rota === '/api/sem-planograma/repor' && $m === 'POST') {
         exigir_csrf();
         $c = corpo_json();
@@ -1019,6 +1017,68 @@ function rota_api_repor_linha(array $u, int $lote, string $acao, int $linha): vo
     json_resposta($r);
 }
 
+/** O que foi comprado e nao tem preco no planograma: um card por produto. */
+function rota_sem_planograma(): void
+{
+    $dados  = sem_planograma_fila();
+    $pdvs   = array_column(planograma_pdvs(), 'nome', 'id');
+    $busca  = trim((string) ($_GET['q'] ?? ''));
+    $filtro = (string) ($_GET['f'] ?? '');
+    $filtro = isset($pdvs[$filtro]) || in_array($filtro, ['gtin', 'ignorados'], true) ? $filtro : '';
+    $ordem  = isset(sem_planograma_ordens()[$_GET['ordem'] ?? '']) ? (string) $_GET['ordem'] : 'recentes';
+
+    $procurar = static function (array $itens) use ($busca): array {
+        foreach (array_filter(explode(' ', normalizar_texto($busca)), 'strlen') as $w) {
+            $itens = array_filter($itens, static fn (array $p): bool =>
+                str_contains(normalizar_texto($p['nome'] . ' ' . $p['original'] . ' ' . $p['ean']), $w));
+        }
+        return $itens;
+    };
+    $achados  = $procurar($dados['fila']);
+    $sem_gtin = static fn (array $p): bool => $p['ean'] === '';
+    $contagem = ['' => count($achados), 'gtin' => count(array_filter($achados, $sem_gtin)), 'ignorados' => count($procurar($dados['ignorados']))];
+    foreach ($pdvs as $id => $_) {
+        $contagem[$id] = count(array_filter($achados, static fn (array $p): bool => isset($p['pdvs'][$id])));
+    }
+    $itens = match (true) {
+        $filtro === 'ignorados' => $procurar($dados['ignorados']),
+        $filtro === 'gtin'      => array_filter($achados, $sem_gtin),
+        $filtro !== ''          => array_filter($achados, static fn (array $p): bool => isset($p['pdvs'][(int) $filtro])),
+        default                 => $achados,
+    };
+    $itens = sem_planograma_ordenar($itens, $ordem);
+    $sync  = q1('SELECT status FROM sync_estado WHERE fonte = ?', [sync_chave('loja')]);
+
+    ver('sem_planograma', $dados + compact('pdvs', 'busca', 'filtro', 'ordem', 'contagem', 'itens', 'sync'), 'Sem planograma');
+}
+
+/** Ignorar, devolver a fila ou cadastrar o codigo de barras de um produto dela. */
+function rota_api_sem_planograma_produto(array $u): void
+{
+    exigir_csrf();
+    $c     = corpo_json();
+    $id    = (int) ($c['produto'] ?? 0);
+    $dados = sem_planograma_fila();
+    $p     = $dados['fila'][$id] ?? $dados['ignorados'][$id] ?? null;
+    if (!$p) {
+        json_resposta(['ok' => false, 'msg' => 'Este produto não está mais na fila. Atualize a página.'], 404);
+    }
+    if (($c['acao'] ?? '') !== 'codigo') {
+        sem_planograma_ignorar($id, ($c['acao'] ?? '') === 'ignorar', (int) $u['id']);
+        json_resposta(['ok' => true]);
+    }
+    $ean = ean_normalizado((string) ($c['ean'] ?? ''));
+    if ($p['ean'] !== '' || $ean === null) {
+        json_resposta(['ok' => false, 'msg' => $ean === null ? 'Código inválido: use 8, 12, 13 ou 14 números.' : 'Este produto já tem código.'], 422);
+    }
+    if (!produto_definir_ean($id, $ean)) {
+        $dono = produto_por_ean($ean);
+        json_resposta(['ok' => false, 'msg' => 'Este código já é de “' . nome_exibir((string) ($dono['descricao'] ?? 'outro produto'))
+            . '”. Se for o mesmo produto, corrija o código no item da nota.', 'nota' => $p['nota_id']], 409);
+    }
+    json_resposta(['ok' => true]);
+}
+
 function rota_loja(array $u): void
 {
     $busca   = trim((string) ($_GET['q'] ?? ''));
@@ -1112,14 +1172,14 @@ function rota_loja_mapa(array $u): void
         $hoje = date('Y-m-d');
         $mes  = vendas_relatorio(['de' => date('Y-m-01'), 'ate' => $hoje, 'agrupar' => 'produto'])['resultado'];
         $alvo = metas_alvos(0, custos_parametros(), [], metas_de_todos_pdvs($hoje))['faturamento'];
-        $fora = array_filter(sem_planograma_listar(), static fn (array $g): bool => $g['sincronizado']);
+        $fora = sem_planograma_fila();
         $fator = avisos_config()['fator_minimo'];
         $dados += [
             'vencidos'  => promocoes_vencidos(),
             'itens'     => array_sum(array_column($pdvs, 'itens')),
             'n_pdvs'    => count($pdvs),
             'baixo'     => count(loja_listar('', 0, 'nome', 'baixo')),
-            'fora'      => $fora ? array_sum(array_column($fora, 'total')) : null,
+            'fora'      => $fora['lidos'] ? count($fora['fila']) : null,
             'fator'     => $fator,
             'margem'    => avisos_margem($fator)['total'],
             'hoje'      => (float) vendas_relatorio(['de' => $hoje, 'ate' => $hoje, 'agrupar' => 'dia'])['resultado']['receita'],
