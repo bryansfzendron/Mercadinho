@@ -269,18 +269,18 @@ function avisos_texto_validade(array $r, int $dias): array
  */
 function avisos_margem(float $minimo): array
 {
-    $total = 0;
+    $total = [];
     $nomes = [];
-    foreach (margens_listar('') as $i) { // ja vem do pior para o melhor
+    foreach (margens_listar() as $i) { // ja vem do pior para o melhor
         if ($i['fator'] === null || $i['fator'] >= $minimo) {
             continue;
         }
-        $total++;
+        $total[$i['chave']] = true; // por produto, e nao por produto x mercadinho: a mesma conta de /margens
         if (count($nomes) < 3 && !in_array($i['descricao'], $nomes, true)) {
             $nomes[] = $i['descricao'];
         }
     }
-    return ['total' => $total, 'nomes' => $nomes];
+    return ['total' => count($total), 'nomes' => $nomes];
 }
 
 /** O texto do aviso de margem. Funcao pura. @return array{titulo:string, corpo:string} */
@@ -322,7 +322,7 @@ function avisos_rodar(?int $conta, bool $forcar = false): array
         },
         'margem' => static function () use ($cfg): ?array {
             $r = avisos_margem($cfg['fator_minimo']);
-            return $r['total'] > 0 ? avisos_texto_margem($r, $cfg['fator_minimo']) + ['url' => '/margens?filtro=abaixo2'] : null;
+            return $r['total'] > 0 ? avisos_texto_margem($r, $cfg['fator_minimo']) + ['url' => '/margens?filtro=atencao'] : null;
         },
     ];
     foreach ($tipos as $tipo => $montar) {

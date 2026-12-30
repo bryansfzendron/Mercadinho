@@ -271,8 +271,6 @@ checar('mas prejuizo continua prejuizo',
 checar('sem segundo corte nao ha sobra apos fixo',
     custo_diagnostico(10.0, 5.0, $semFat)['sobra_apos_fixo'], null);
 
-checar('rotulo do prejuizo', custo_veredito_rotulo('prejuizo')[0], 'Prejuízo');
-checar('rotulo do saudavel', custo_veredito_rotulo('ok')[0], 'Saudável');
 
 // ------------------------------------------------------ fixos com internet
 // Os containers novos trouxeram a internet; a soma dos fixos mora num lugar so.

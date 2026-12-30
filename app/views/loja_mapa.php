@@ -34,7 +34,7 @@ if ($tem_loja) {
         $resumir('fora', $pl($fora, 'produto comprado fora', 'produtos comprados fora') . ' do planograma', ['pede', $n($fora)]);
     }
     if ($margem > 0) {
-        $resumir('margens', $pl($margem, 'item', 'itens') . ' com fator abaixo de ' . number_format($fator, 2, ',', '.'), ['pede', $n($margem)]);
+        $resumir('margens', $pl($margem, 'produto', 'produtos') . ' com fator abaixo de ' . number_format($fator, 2, ',', '.'), ['pede', $n($margem)]);
     }
     if ($mes > 0) {
         $resumir('vendas', 'Hoje ' . moeda($hoje) . ', no mês ' . moeda($mes));

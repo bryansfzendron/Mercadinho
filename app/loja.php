@@ -1010,19 +1010,12 @@ function loja_pdv_inauguracao(int $id, ?string $data): void
  * O catalogo visto pela lente da margem: por quanto vende, quanto custou na
  * ultima nota e se o fator paga a conta.
  *
- * Um produto por linha, nao um por PDV: o preco que interessa e o maior, que e
- * o mesmo criterio do bipe e do relatorio.
+ * Uma linha por produto em cada PDV, com o maior preco dali. Quem quer um
+ * registro por produto passa por margens_agrupar().
  */
-function margens_listar(string $filtro = '', string $busca = ''): array
+function margens_listar(): array
 {
     $onde = ['p.ativo = 1', conta_sql('p.conta_id'), 'li.preco_venda IS NOT NULL', 'li.preco_venda > 0'];
-    $args = [];
-
-    if ($busca !== '') {
-        $onde[] = '(li.descricao LIKE ? OR li.ean = ? OR li.codigo LIKE ? OR li.categoria LIKE ?)';
-        $ean = ean_normalizado($busca);
-        array_push($args, '%' . $busca . '%', $ean ?? '__nada__', '%' . $busca . '%', '%' . $busca . '%');
-    }
 
     $linhas = q(
         'SELECT COALESCE(li.ean, li.codigo, li.descricao) AS chave,
@@ -1035,13 +1028,14 @@ function margens_listar(string $filtro = '', string $busca = ''): array
                 MAX(li.preco_venda) AS venda,
                 SUM(li.estoque)     AS estoque,
                 MAX(li.produto_id)  AS produto_id,
-                MAX(li.externo_produto_id) AS externo_id
+                MAX(li.externo_produto_id) AS externo_id,
+                MAX(li.imagem)      AS imagem,
+                MIN(CASE WHEN li.estoque > 0 THEN li.validade END) AS validade
            FROM loja_itens li
            JOIN loja_pdvs p ON p.id = li.pdv_id
           WHERE ' . implode(' AND ', $onde) . '
        GROUP BY li.pdv_id, chave
-          LIMIT 5000',
-        $args
+          LIMIT 5000'
     );
 
     $custos  = vendas_custo_por_produto(array_column($linhas, 'produto_id'));
@@ -1053,16 +1047,6 @@ function margens_listar(string $filtro = '', string $busca = ''): array
         $custo = $pid > 0 && isset($custos[$pid]) ? $custos[$pid] : null;
         $d     = custo_diagnostico((float) $l['venda'], $custo, $minimos);
 
-        // Fator com duas casas: 1,998 (preco arredondado em centavos) conta como 2x.
-        if ($filtro === 'abaixo2' || $filtro === 'acima2') {
-            // Abaixo: menor que 2. Acima: maior que 2. Exatamente 2x fica fora dos dois.
-            $f = $d['fator'] === null ? null : round($d['fator'], 2);
-            if ($f === null || ($filtro === 'abaixo2' ? $f >= 2 : $f <= 2)) {
-                continue;
-            }
-        } elseif ($filtro !== '' && $filtro !== $d['veredito']) {
-            continue;
-        }
         $itens[] = $l + $d + ['custo' => $custo];
     }
 
@@ -1099,25 +1083,165 @@ function margens_minimos(): array
     // faz o rateio do fixo ser justo no dia 3 e no dia 28.
     $projetado = (int) date('j') > 0 ? $mes['receita'] / (int) date('j') * (int) date('t') : null;
 
-    return custos_minimos($variavel['pct'], custos_pct_fixo($projetado, $p, custos_fixo_mensal_total()));
+    return custos_minimos($variavel['pct'], custos_pct_fixo($projetado, $p, custos_fixo_mensal_total()))
+        + ['alerta' => avisos_config()['fator_minimo']];
 }
 
-/** Quantos produtos em cada veredito, para os chips da tela. */
-function margens_contagem(string $busca = ''): array
+/** Quem precifica pelo dobro do custo quer ver quem ficou abaixo disto. */
+const MARGEM_FATOR_ALVO = 2.0;
+
+/**
+ * As linhas de margens_listar() (produto x mercadinho) viradas em UM registro
+ * por produto. A faixa do produto e a do pior mercadinho, e cada produto cai em
+ * uma faixa so: as contagens somam o total. Pura.
+ *
+ * @param array $vendidos  loja_vendidos_30_dias()
+ * @param array $min       margens_minimos()
+ * @param array $ignorados chave => quando saiu da fila "sem custo"
+ */
+function margens_agrupar(array $itens, array $vendidos, array $min, array $ignorados = []): array
 {
-    $conta = ['prejuizo' => 0, 'aperto' => 0, 'ok' => 0, 'sem_custo' => 0, 'abaixo2' => 0, 'acima2' => 0];
-    foreach (margens_listar('', $busca) as $i) {
-        $conta[$i['veredito']]++;
+    $corte = max(array_filter([$min['prejuizo'], $min['operacao'], $min['alerta'] ?? null]) ?: [0.0]);
+    $r = [];
+    foreach ($itens as $i) {
+        $k = (string) $i['chave'];
+        $r[$k] ??= ['chave' => $k, 'nome' => nome_exibir((string) $i['descricao']), 'ean' => (string) $i['ean'], 'codigo' => (string) $i['codigo'],
+            'categoria' => (string) $i['categoria'], 'imagem' => null, 'produto_id' => (int) $i['produto_id'], 'custo' => $i['custo'],
+            'fator' => null, 'estoque' => 0.0, 'vendidos' => 0.0, 'impacto' => 0.0, 'validade' => null, 'pdvs' => []];
+        $p = &$r[$k];
+        $venda = (float) $i['venda'];
+        $n     = (float) ($vendidos[$i['pdv_id'] . '-' . $i['externo_id']] ?? 0);
+        $p['imagem']   ??= $i['imagem'] ?: null;
+        $p['estoque']  += (float) $i['estoque'];
+        $p['vendidos'] += $n;
+        if ($i['validade'] && ($p['validade'] === null || $i['validade'] < $p['validade'])) {
+            $p['validade'] = $i['validade'];
+        }
         if ($i['fator'] !== null) {
-            $f = round($i['fator'], 2);
-            if ($f < 2) {
-                $conta['abaixo2']++;
-            } elseif ($f > 2) {
-                $conta['acima2']++;
+            $p['fator']    = $p['fator'] === null ? $i['fator'] : min($p['fator'], $i['fator']);
+            // Quanto faltou no preco para chegar ao corte de alerta, vezes o que vendeu.
+            $p['impacto'] += max(0.0, $i['custo'] * $corte - $venda) * $n;
+        }
+        $p['pdvs'][] = ['id' => (int) $i['pdv_id'], 'nome' => pdv_curto((string) $i['pdv_nome']), 'venda' => $venda, 'estoque' => (float) $i['estoque'],
+            'fator' => $i['fator'], 'sobra' => $i['sobra'], 'sobra_apos_fixo' => $i['sobra_apos_fixo'], 'vendidos' => $n, 'externo_id' => (int) $i['externo_id'],
+            'descricao' => (string) $i['descricao'], 'codigo' => (string) ($i['ean'] ?? $i['codigo'] ?? '')];
+        unset($p);
+    }
+    foreach ($r as $k => $p) {
+        usort($p['pdvs'], static fn (array $a, array $b): int => $a['nome'] <=> $b['nome']);
+        $p['faixa'] = $p['fator'] === null && isset($ignorados[$k]) ? 'ignorado' : margem_faixa($p['fator'], $min);
+        $r[$k] = $p;
+    }
+    return $r;
+}
+
+/** Quantos produtos em cada faixa: uma particao, entao soma o total. Pura. */
+function margens_contagem(array $produtos): array
+{
+    return array_count_values(array_column($produtos, 'faixa'))
+         + ['prejuizo' => 0, 'aperto' => 0, 'alerta' => 0, 'saudavel' => 0, 'sem_custo' => 0, 'ignorado' => 0];
+}
+
+/** As ordens da tela Margens. */
+function margens_ordens(): array
+{
+    return ['fator' => 'Menor fator', 'impacto' => 'Maior impacto', 'giro' => 'Mais vendidos', 'estoque' => 'Maior estoque', 'nome' => 'Nome (A–Z)'];
+}
+
+function margens_ordenar(array $produtos, string $ordem): array
+{
+    $fator = static fn (array $p): float => $p['fator'] ?? INF;
+    usort($produtos, static fn (array $a, array $b): int => match ($ordem) {
+        'impacto' => [$b['impacto'], $fator($a)] <=> [$a['impacto'], $fator($b)],
+        'giro'    => [$b['vendidos'], $a['nome']] <=> [$a['vendidos'], $b['nome']],
+        'estoque' => [$b['estoque'], $a['nome']] <=> [$a['estoque'], $b['nome']],
+        'nome'    => $a['nome'] <=> $b['nome'],
+        default   => [$fator($a), $b['vendidos'], $a['nome']] <=> [$fator($b), $a['vendidos'], $b['nome']],
+    });
+    return $produtos;
+}
+
+/**
+ * A saude da prateleira pelo que vendeu em 30 dias, a precos de hoje: margem
+ * bruta media (antes das taxas) e quanto da venda tem custo conhecido. Pura.
+ */
+function margens_saude(array $produtos): array
+{
+    $r = ['venda' => 0.0, 'bruto' => 0.0, 'sem_custo' => 0.0, 'impacto' => 0.0];
+    foreach ($produtos as $p) {
+        $r['impacto'] += $p['impacto'];
+        foreach ($p['pdvs'] as $l) {
+            if ($p['custo'] === null) {
+                $r['sem_custo'] += $l['venda'] * $l['vendidos'];
+                continue;
             }
+            $r['venda'] += $l['venda'] * $l['vendidos'];
+            $r['bruto'] += ($l['venda'] - $p['custo']) * $l['vendidos'];
         }
     }
-    return $conta;
+    return $r + ['margem' => $r['venda'] > 0 ? $r['bruto'] / $r['venda'] * 100 : null];
+}
+
+/** O que sai de cada venda, por parte, no mix real dos ultimos 90 dias (o mesmo de custos_variavel_atual). */
+function margens_taxas(): array
+{
+    $por = vendas_por_pdv_forma(['de' => date('Y-m-d', strtotime('-90 days')), 'ate' => date('Y-m-d')]);
+    $r = custos_resultado_pdvs($por, custos_params_dos_pdvs($por), [], 0.0, 90, custos_imposto_pct());
+    return $r['receita'] <= 0 ? [] : array_map(static fn (string $k): float => $r[$k] / $r['receita'] * 100,
+        ['Maquininha' => 'taxa', 'Condomínio' => 'condominio', 'Franquia' => 'franquia', 'Imposto' => 'imposto']);
+}
+
+/** A nota de onde saiu o custo de cada produto: a mais recente, como em vendas_custo_por_produto(). */
+function margens_fontes(array $ids): array
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+    $r = [];
+    foreach ($ids ? q('SELECT i.produto_id, n.id, n.emissao FROM itens i JOIN notas n ON n.id = i.nota_id
+             WHERE n.status = \'ok\' AND i.valor_unitario_liquido > 0 AND ' . conta_notas_sql('n.usuario_id') . '
+               AND i.produto_id IN (' . implode(',', $ids) . ') ORDER BY n.emissao DESC, n.id DESC') : [] as $l) {
+        $r[(int) $l['produto_id']] ??= ['nota' => (int) $l['id'], 'data' => (string) $l['emissao']];
+    }
+    return $r;
+}
+
+/** chave => quando saiu da fila "sem custo". Sem a tabela (setup.php por rodar), ninguem saiu. */
+function margens_ignorados(): array
+{
+    try {
+        return array_column(q('SELECT chave, criado_em FROM margens_ignorados WHERE conta_id = ?', [(int) conta_atual()]), 'criado_em', 'chave');
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/** Produtos que ganharam o primeiro custo nos ultimos 30 dias (a primeira nota deles entrou no app agora). */
+function margens_resolvidos(array $produtos): int
+{
+    $ids = array_filter(array_map(static fn (array $p): int => $p['custo'] !== null ? $p['produto_id'] : 0, $produtos));
+    return $ids ? (int) qv('SELECT COUNT(*) FROM (SELECT i.produto_id FROM itens i JOIN notas n ON n.id = i.nota_id
+        WHERE n.status = \'ok\' AND i.valor_unitario_liquido > 0 AND ' . conta_notas_sql('n.usuario_id') . '
+          AND i.produto_id IN (' . implode(',', $ids) . ') GROUP BY i.produto_id HAVING MIN(n.criado_em) >= ?) t',
+        [date('Y-m-d H:i:s', strtotime('-30 days'))]) : 0;
+}
+
+/** Itens de nota que tem todas as palavras procuradas: de onde o custo pode vir. */
+function margens_procurar_nota(string $busca): array
+{
+    $palavras = array_slice(array_filter(explode(' ', normalizar_texto($busca)), static fn (string $w): bool => strlen($w) > 1), 0, 6);
+    if (!$palavras) {
+        return [];
+    }
+    $r = [];
+    foreach (q('SELECT p.id, p.ean, p.descricao, i.valor_unitario_liquido AS custo, n.id AS nota, n.emissao
+                  FROM itens i JOIN notas n ON n.id = i.nota_id JOIN produtos p ON p.id = i.produto_id
+                 WHERE n.status = \'ok\' AND i.valor_unitario_liquido > 0 AND ' . conta_notas_sql('n.usuario_id')
+                 . str_repeat(' AND p.descricao_norm LIKE ?', count($palavras)) . '
+              ORDER BY n.emissao DESC, n.id DESC LIMIT 300',
+        array_map(static fn (string $w): string => '%' . $w . '%', array_values($palavras))) as $l) {
+        $r[(int) $l['id']] ??= ['id' => (int) $l['id'], 'nome' => nome_exibir((string) $l['descricao']), 'ean' => (string) $l['ean'],
+            'custo' => (float) $l['custo'], 'nota' => (int) $l['nota'], 'data' => data_fmt($l['emissao'])];
+    }
+    return array_slice(array_values($r), 0, 12);
 }
 
 /**

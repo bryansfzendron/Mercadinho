@@ -782,3 +782,73 @@ html:has(.mn-fixa) { scroll-padding: 5rem 0 calc(11rem + env(safe-area-inset-bot
 @media (min-width: 700px) {
     .sp .pr-lista { align-items: start; }
 }
+
+/* ---------- Margens ---------- */
+.vitrine .mg .botao:not(.botao-alt):not(:disabled) { background: var(--laranja-escuro); }
+.mg-bom { display: grid; gap: .15rem; margin: 0; padding: .8rem .9rem; border: 1px solid #b5dccb; border-radius: 16px; background: #e3f3ec; color: #0e6b4c; line-height: 1.35; }
+.mg-bom span { color: #2c5a49; font-size: .9rem; }
+.mg-grave { border-color: #f3b8b3; background: #fdeceb; }
+.mg-grave svg, .mg-grave > b { color: #b42318; }
+.mg-saude dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: .8rem; margin: 0; }
+.mg-saude dt { color: var(--suave); font-size: .8rem; font-weight: 700; }
+.mg-saude dd { margin: 0; font-size: 1.35rem; font-weight: 800; }
+.mg-saude dd.gs-sub { font-size: .8rem; font-weight: 400; line-height: 1.3; }
+.mg-como { margin-top: .5rem; border-top: 1px solid var(--borda); }
+.mg-como summary { display: flex; align-items: center; min-height: 44px; margin-bottom: -.5rem; color: var(--laranja-escuro); font-weight: 700; cursor: pointer; }
+.mg-como summary::before { content: "›"; margin-right: .5rem; transition: transform .2s; }
+.mg-como[open] summary::before { transform: rotate(90deg); }
+.mg-como p { margin: .6rem 0 0; font-size: .9rem; line-height: 1.45; }
+.mg-regua { list-style: none; display: grid; gap: .35rem; margin: .6rem 0 0; padding: 0; font-size: .9rem; }
+.mg-regua li { padding: .4rem .7rem; border-radius: 10px; }
+.mg-selo { width: fit-content; padding: .12rem .55rem; border-radius: 99px; font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.mg-prejuizo { background: #fdeceb; color: #b42318; } .mg-aperto, .mg-alerta, .mg-sem_custo { background: #fdeadd; color: #8a3606; }
+.mg-saudavel { background: #e3f3ec; color: #0e6b4c; } .mg-ignorado { background: #f1ebe4; color: #5f5348; }
+.mg-card { grid-template-columns: 54px minmax(0, 1fr) auto; }
+.mg-card:hover { border-color: var(--borda); }
+.mg-card h3.pr-nome { margin: 0; font-size: 1rem; }
+.mg-fator { margin: 0; text-align: right; white-space: nowrap; }
+.mg-fator b { display: block; font-size: 1.25rem; font-weight: 800; line-height: 1.2; }
+.mg-fator small { color: var(--suave); font-size: .78rem; }
+.mg-escala { padding: .35rem 0 0; }
+.mg-trilho { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 2px; height: 8px; }
+.mg-trilho i:first-child { border-radius: 9px 0 0 9px; } .mg-trilho i:nth-last-child(2) { border-radius: 0 9px 9px 0; }
+.mg-z-prejuizo { background: #f0a49d; } .mg-z-aperto { background: #f5bd90; } .mg-z-alerta { background: #fadcb0; } .mg-z-saudavel { background: #a9d8c4; }
+.mg-trilho b { position: absolute; top: -4px; width: 16px; height: 16px; margin-left: -8px; border: 3px solid #fff; border-radius: 50%; background: var(--texto); box-shadow: 0 0 0 1px var(--texto); }
+.mg-marcos { position: relative; height: 1.25rem; margin-top: .3rem; color: var(--suave); font-size: .74rem; }
+.mg-marcos span { position: absolute; transform: translateX(-50%); }
+.mg-conta { font-size: .95rem; }
+.mg-conta b { font-weight: 800; }
+.mg-conta a { display: inline-block; margin: -.8rem 0; padding: .8rem 0; color: var(--laranja-escuro); font-weight: 600; }
+.mg-pdvs { list-style: none; padding: .1rem .75rem; border-radius: 12px; background: var(--fundo); font-size: .86rem; }
+.mg-pdvs li { display: flex; flex-wrap: wrap; gap: 0 .55rem; padding: .45rem 0; color: #5f5348; }
+.mg-pdvs li + li { border-top: 1px solid var(--borda); }
+.mg-pdvs li b { color: var(--texto); }
+.mg-zero { color: #b42318; font-weight: 700; }
+.mg-diverge { color: #8a3606 !important; font-weight: 600; }
+.mg-codigo { font-size: .8rem !important; }
+.mg-acoes { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.mg-acoes .botao { width: auto; min-height: 44px; margin: 0; padding: 0 1.1rem; }
+.gestao .mg-marca { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; margin: 0; font-size: .92rem; font-weight: 600; cursor: pointer; }
+.gestao .mg-marca input { width: 22px; height: 22px; min-height: 0; margin: 0; accent-color: var(--laranja-escuro); }
+.mg-alvo, .mg-selo-filtro .vt-link { display: inline-flex; align-items: center; width: fit-content; min-height: 44px; margin: -.3rem 0; }
+.mg-selo-filtro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 .8rem; margin: 0; padding: .3rem .9rem; border-radius: 12px; background: #fbeedf; font-size: .9rem; font-weight: 600; }
+.mg-fila .botao { width: 100%; margin: .8rem 0 0; }
+.mg-progresso { height: 8px; margin: .8rem 0 .3rem; overflow: hidden; border-radius: 99px; background: #f3e4d4; }
+.mg-progresso span { display: block; height: 100%; border-radius: 99px; background: var(--positivo); }
+.mg-lote { position: fixed; z-index: 20; right: 0; bottom: calc(5.6rem + env(safe-area-inset-bottom)); left: 0; display: flex; align-items: center; gap: .8rem; width: calc(100% - 1.5rem); max-width: 640px; margin: 0 auto; padding: .5rem .5rem .5rem 1rem; border-radius: 16px; background: #3b2f26; color: #fff; font-weight: 700; box-shadow: 0 10px 28px rgba(36, 26, 18, .35); }
+.mg-lote[hidden] { display: none; }
+.mg-lote > span { flex: 1; }
+.mg-lote .vt-link { min-height: 44px; color: #fff; }
+.mg-lote .botao { width: auto; min-height: 44px; margin: 0; }
+.mg-com-lote { padding-bottom: 4.6rem; }
+.mg-campos { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); margin-top: .8rem; }
+.mg-dialogo .vt-link { min-height: 44px; text-align: left; }
+.mg-dialogo .sp-pdvs { margin-top: .8rem; }
+.mg-previa { list-style: none; max-height: 46dvh; margin: .8rem 0 0; padding: 0; overflow-y: auto; font-size: .93rem; }
+.mg-previa li { padding: .55rem 0; line-height: 1.4; }
+.mg-previa li + li { border-top: 1px solid var(--borda); }
+.mg-previa li > span, .mg-previa li > .vt-link { display: block; }
+.mg-previa .mg-nao span { color: #b42318; }
+.mg-card .gs-sub b, .mg-conta b { white-space: nowrap; }
+.mg-lote > span { font-size: .92rem; white-space: nowrap; }
+.mg-lote .botao { padding: 0 .9rem; font-size: .95rem; }

@@ -381,6 +381,16 @@ CREATE TABLE IF NOT EXISTS sem_planograma_ignorados (
         REFERENCES produtos (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Produto da gondola sem custo de nota que a pessoa tirou da fila de Margens
+-- (feito em casa, consignado). `chave` e a de margens_listar(): EAN, codigo ou nome.
+CREATE TABLE IF NOT EXISTS margens_ignorados (
+    conta_id   INT UNSIGNED NOT NULL DEFAULT 0,
+    chave      VARCHAR(255) NOT NULL,
+    usuario_id INT UNSIGNED NULL,
+    criado_em  DATETIME     NOT NULL,
+    PRIMARY KEY (conta_id, chave)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ---------------------------------------------------------------------
 -- Diario das alteracoes feitas NO TOUCHPAY pela tela de repor.
 --

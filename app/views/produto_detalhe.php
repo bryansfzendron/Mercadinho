@@ -64,29 +64,30 @@ foreach ($historico as $h) {
         <div><h2>Margem</h2>
             <p class="gs-sub"><?= $venda === null ? 'Ainda sem preço na loja' : ($diverge ? 'Do menor ao maior preço' : 'Na loja ÷ último custo') ?></p></div>
         <?php if ($menor !== null): ?>
-            <strong class="<?= round($menor / $pago, 2) < PRODUTO_MARGEM_BAIXA ? 'pr-ruim' : 'pr-boa' ?>" data-fator-atual><?= $fator($menor) ?><?= $diverge ? ' a ' . $fator($venda) : '' ?></strong>
+            <strong class="<?= margem_faixa($menor / $pago, $min = margens_minimos()) !== 'saudavel' ? 'pr-ruim' : 'pr-boa' ?>" data-fator-atual><?= $fator($menor) ?><?= $diverge ? ' a ' . $fator($venda) : '' ?></strong>
         <?php endif; ?>
     </div>
     <?php if ($venda !== null):
         // O fator sozinho engana: 1,13x parece lucro e nao e, depois do que
         // sai de toda venda. O veredito vem dos cortes calculados.
-        $min = margens_minimos();
-        $diag = custo_diagnostico($venda, $pago, $min);
-        [$rot_v] = custo_veredito_rotulo($diag['veredito']);
+        $diag = custo_diagnostico($menor, $pago, $min);
+        $faixa = margem_faixa($diag['fator'], $min);
     ?>
         <p class="gs-sub"><?= $venda >= $pago ? 'Lucro' : 'Prejuízo' ?> de <?= moeda(abs($venda - $pago)) ?> por unidade<?= $diverge ? ' no maior preço' : '' ?>, antes das taxas.</p>
-        <?php if ($diag['veredito'] === 'prejuizo' || $diag['veredito'] === 'aperto'): ?>
-            <p class="aviso aviso-<?= $diag['veredito'] === 'prejuizo' ? 'erro' : 'info' ?>">
-                <strong><?= e($rot_v) ?>.</strong>
-                <?php if ($diag['veredito'] === 'prejuizo'): ?>
+        <?php if ($faixa !== 'saudavel' && $faixa !== 'sem_custo'): ?>
+            <p class="aviso aviso-<?= $faixa === 'prejuizo' ? 'erro' : 'info' ?>">
+                <strong><?= e(margem_faixas($min)[$faixa][0]) ?>.</strong>
+                <?php if ($faixa === 'prejuizo'): ?>
                     Abaixo de <?= number_format($min['prejuizo'], 2, ',', '.') ?>× cada venda
                     tira dinheiro do bolso: perde <?= moeda(abs($diag['sobra'])) ?> por unidade
                     depois da maquininha, do condomínio e da franquia.
+                <?php elseif ($faixa === 'alerta'): ?>
+                    Paga as taxas e os fixos, mas está abaixo do alerta de <?= number_format($min['alerta'], 2, ',', '.') ?>× que você escolheu nos Avisos.
                 <?php else: ?>
                     Cobre o que sai de cada venda, mas não ajuda a pagar os fixos do mês —
                     para isso o fator precisa passar de <?= number_format($min['operacao'], 2, ',', '.') ?>×.
                 <?php endif; ?>
-                <a href="/margens">Ver todos assim</a>.
+                <a href="/margens?filtro=<?= $faixa ?>">Ver todos assim</a>.
             </p>
         <?php endif; ?>
     <?php endif; ?>

@@ -240,15 +240,46 @@ function custo_diagnostico(float $venda, ?float $custo, array $minimos): array
     return ['fator' => $fator, 'veredito' => $veredito, 'sobra' => $sobra, 'sobra_apos_fixo' => $apos];
 }
 
-/** Rotulo e classe de cor de cada veredito, para as telas nao repetirem isso. */
-function custo_veredito_rotulo(string $veredito): array
+/**
+ * A regua de margem que TODAS as telas mostram: os dois pisos da conta e, acima
+ * deles, o corte de alerta de Configuracoes › Avisos (o mesmo do mapa da Loja).
+ * So rotula; quem calcula continua sendo custo_diagnostico().
+ *
+ * @param array $min margens_minimos(): prejuizo, operacao e alerta
+ */
+function margem_faixa(?float $fator, array $min): string
 {
-    switch ($veredito) {
-        case 'prejuizo':  return ['Prejuízo', 'margem-ruim', 'selo-erro'];
-        case 'aperto':    return ['Não paga a operação', 'margem-aperto', 'selo-pendente'];
-        case 'sem_custo': return ['Sem custo de nota', 'margem-neutra', 'selo-manual'];
-        default:          return ['Saudável', 'margem-boa', 'selo-ok'];
+    if ($fator === null) {
+        return 'sem_custo';
     }
+    foreach (['prejuizo' => $min['prejuizo'], 'aperto' => $min['operacao'], 'alerta' => $min['alerta'] ?? null] as $faixa => $corte) {
+        if ($corte !== null && $fator < $corte) {
+            return $faixa;
+        }
+    }
+    return 'saudavel';
+}
+
+/**
+ * As faixas com o corte escrito, da pior para a melhor. Alerta abaixo do piso
+ * de aperto nao existe: a faixa fica vazia e some.
+ *
+ * @return array<string,array{0:string,1:string}> faixa => [rotulo, corte]
+ */
+function margem_faixas(array $min): array
+{
+    $x = static fn (float $n): string => number_format($n, 2, ',', '.');
+    $r = [];
+    $de = null;
+    foreach (['prejuizo' => ['Prejuízo', $min['prejuizo']], 'aperto' => ['No aperto', $min['operacao']], 'alerta' => ['Alerta', $min['alerta'] ?? null]] as $faixa => [$nome, $ate]) {
+        if ($ate === null || ($de !== null && $ate <= $de)) {
+            continue;
+        }
+        $r[$faixa] = [$nome, $de === null ? '< ' . $x($ate) . '×' : $x($de) . '–' . $x($ate) . '×'];
+        $de = $ate;
+    }
+    $r['saudavel'] = ['Saudável', $de === null ? '' : '≥ ' . $x($de) . '×'];
+    return $r;
 }
 
 /**

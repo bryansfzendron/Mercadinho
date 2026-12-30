@@ -75,6 +75,8 @@ function despachar(string $rota): void
     }
     if ($rota === '/sem-planograma') { rota_sem_planograma(); return; }
     if ($rota === '/api/sem-planograma/produto' && $m === 'POST') { rota_api_sem_planograma_produto($u); return; }
+    if ($rota === '/api/margens/notas') { rota_api_margens_notas(); return; }
+    if ($rota === '/api/margens/produto' && $m === 'POST') { rota_api_margens_produto($u); return; }
     if ($rota === '/api/sem-planograma/repor' && $m === 'POST') {
         exigir_csrf();
         $c = corpo_json();
@@ -568,6 +570,7 @@ function rota_produtos(array $u): void
         $vendeu[(int) $l['produto_id']][] = (int) $l['pdv_id'];
     }
 
+    $alerta = avisos_config()['fator_minimo']; // a mesma regua de /margens
     $todos = [];
     foreach ($comprados as $p) {
         $id = (int) $p['id'];
@@ -575,7 +578,7 @@ function rota_produtos(array $u): void
         // A nota abrevia ("QJO MUSS.IPANEMA FAT"); a loja tem o nome inteiro.
         $p['nome']   = nome_exibir((string) ($lojas[$id][0]['descricao'] ?? $p['descricao']));
         $p['imagem'] = current(array_filter(array_column($lojas[$id] ?? [], 'imagem'))) ?: null;
-        $p = produto_resumir($p, $lojas[$id] ?? [], $vendeu[$id] ?? [], $pdv_id);
+        $p = produto_resumir($p, $lojas[$id] ?? [], $vendeu[$id] ?? [], $pdv_id, null, $alerta);
         if ($pdv_id === 0 || $p['vistas']) {
             $todos[] = $p;
         }
@@ -1765,27 +1768,101 @@ function rota_loja_sincronizar(array $u): void
     json_resposta($r, $r['ok'] ? 200 : 422);
 }
 
-/** Quais produtos estao com o preco baixo demais para pagar a conta. */
-function rota_margens(array $u): void
+/** Quantos cards a tela Margens mostra por vez. */
+const MARGENS_POR_PAGINA = 30;
+
+/** Quais produtos estao com o preco baixo demais para pagar a conta: um card por produto. */
+function rota_margens(): void
 {
-    $filtro = (string) ($_GET['filtro'] ?? '');
-    if (!in_array($filtro, ['', 'prejuizo', 'aperto', 'ok', 'sem_custo', 'abaixo2', 'acima2'], true)) {
+    $min    = margens_minimos();
+    $linhas = margens_listar();
+    $pdvs   = array_column($linhas, 'pdv_nome', 'pdv_id');
+    asort($pdvs);
+    $pdv_id = isset($pdvs[(int) ($_GET['pdv'] ?? 0)]) ? (int) $_GET['pdv'] : 0;
+    if ($pdv_id) {
+        $linhas = array_filter($linhas, static fn (array $l): bool => (int) $l['pdv_id'] === $pdv_id);
+    }
+    $todos  = margens_agrupar($linhas, loja_vendidos_30_dias(), $min, margens_ignorados());
+
+    // "ok" e "acima2" eram os nomes de antes: endereco guardado continua abrindo.
+    $filtro = ['ok' => 'saudavel', 'acima2' => ''][$_GET['filtro'] ?? ''] ?? (string) ($_GET['filtro'] ?? '');
+    $ruins  = ['prejuizo', 'aperto', 'alerta'];
+    if (!in_array($filtro, ['', ...$ruins, 'saudavel', 'sem_custo', 'ignorado', 'atencao', 'abaixo2'], true)) {
         $filtro = '';
     }
-    $busca = trim((string) ($_GET['q'] ?? ''));
+    $busca  = trim((string) ($_GET['q'] ?? ''));
+    $ordem  = isset(margens_ordens()[$_GET['ordem'] ?? '']) ? (string) $_GET['ordem'] : ($filtro === 'sem_custo' ? 'giro' : 'fator');
 
-    $itens = margens_listar($filtro, $busca);
-    $conta = margens_contagem($busca);
-    $min   = margens_minimos();
+    $achados = $todos;
+    foreach (array_filter(explode(' ', normalizar_texto($busca)), 'strlen') as $w) {
+        $achados = array_filter($achados, static fn (array $p): bool =>
+            str_contains(normalizar_texto($p['nome'] . ' ' . $p['ean'] . ' ' . $p['codigo'] . ' ' . $p['categoria']), $w));
+    }
+    $itens = array_filter($achados, static fn (array $p): bool => match ($filtro) {
+        ''        => true,
+        'atencao' => in_array($p['faixa'], $ruins, true),
+        // Fator com duas casas: 1,998 (preco arredondado em centavos) conta como 2x.
+        'abaixo2' => $p['fator'] !== null && round($p['fator'], 2) < MARGEM_FATOR_ALVO,
+        default   => $p['faixa'] === $filtro,
+    });
+    $achou = count($itens);
+    $itens = array_slice(margens_ordenar($itens, $ordem), 0, max(MARGENS_POR_PAGINA, min(2000, (int) ($_GET['n'] ?? 0))));
 
-    // 50 por pagina: com mais de 2000 produtos a lista inteira travava o celular.
-    $por_pagina = 50;
-    $total      = count($itens);
-    $paginas    = max(1, (int) ceil($total / $por_pagina));
-    $pagina     = min($paginas, max(1, (int) ($_GET['p'] ?? 1)));
-    $itens      = array_slice($itens, ($pagina - 1) * $por_pagina, $por_pagina);
+    ver('margens', [
+        'geral'      => margens_contagem($todos),
+        'conta'      => margens_contagem($achados),
+        'abaixo2'    => count(array_filter($achados, static fn (array $p): bool => $p['fator'] !== null && round($p['fator'], 2) < MARGEM_FATOR_ALVO)),
+        'saude'      => margens_saude($todos),
+        'menor'      => $todos ? min(array_map(static fn (array $p): float => $p['fator'] ?? INF, $todos)) : INF,
+        'na_mao'     => count(array_filter($todos, static fn (array $p): bool => $p['faixa'] === 'sem_custo' && $p['estoque'] > 0)),
+        'resolvidos' => margens_resolvidos($todos),
+        'taxas'      => margens_taxas(),
+        'fontes'     => margens_fontes(array_column($itens, 'produto_id')),
+        'sync'       => q1('SELECT status FROM sync_estado WHERE fonte = ?', [sync_chave('loja')]),
+    ] + compact('itens', 'min', 'filtro', 'busca', 'ordem', 'pdvs', 'pdv_id', 'achou'), 'Margens');
+}
 
-    ver('margens', compact('itens', 'conta', 'min', 'filtro', 'busca', 'total', 'pagina', 'paginas'), 'Margens');
+/** Itens de nota por nome, para achar de onde vem o custo de um produto. */
+function rota_api_margens_notas(): void
+{
+    json_resposta(['ok' => true, 'itens' => margens_procurar_nota((string) ($_GET['q'] ?? ''))]);
+}
+
+/** Tirar da fila "sem custo", devolver, ou ligar o produto ao item de nota dele. */
+function rota_api_margens_produto(array $u): void
+{
+    exigir_csrf();
+    $c = corpo_json();
+    $chave = (string) ($c['chave'] ?? '');
+    $linha = current(array_filter(margens_listar(), static fn (array $l): bool => (string) $l['chave'] === $chave));
+    if (!$linha) {
+        json_resposta(['ok' => false, 'msg' => 'Este produto não está mais na prateleira. Atualize a página.'], 404);
+    }
+    if (($c['acao'] ?? '') === 'devolver') {
+        exec_sql('DELETE FROM margens_ignorados WHERE conta_id = ? AND chave = ?', [(int) conta_atual(), $chave]);
+        json_resposta(['ok' => true]);
+    }
+    if ($linha['custo'] !== null) {
+        json_resposta(['ok' => false, 'msg' => 'Este produto já tem custo. Atualize a página.'], 409);
+    }
+    if (($c['acao'] ?? '') === 'ignorar') {
+        exec_sql('INSERT IGNORE INTO margens_ignorados (conta_id, chave, usuario_id, criado_em) VALUES (?, ?, ?, ?)',
+            [(int) conta_atual(), $chave, (int) $u['id'], date('Y-m-d H:i:s')]);
+        json_resposta(['ok' => true]);
+    }
+    // Ligar: o produto da nota (sem codigo) ganha o codigo da prateleira.
+    $id = (int) ($c['produto'] ?? 0);
+    $p  = q1('SELECT p.ean FROM produtos p WHERE p.id = ? AND EXISTS (SELECT 1 FROM itens i JOIN notas n ON n.id = i.nota_id
+              WHERE i.produto_id = p.id AND ' . conta_notas_sql('n.usuario_id') . ')', [$id]);
+    if (!$p || (string) $p['ean'] !== '' || !$linha['ean']) {
+        json_resposta(['ok' => false, 'msg' => 'Este item da nota já tem outro código. Corrija o código dentro da nota.'], 422);
+    }
+    if (!produto_definir_ean($id, (string) $linha['ean'])) {
+        json_resposta(['ok' => false, 'msg' => 'O código deste produto já é de outro cadastro. Corrija o código dentro da nota.'], 409);
+    }
+    // O mesmo vinculo que a sincronizacao faz pelo codigo, sem esperar por ela.
+    exec_sql('UPDATE loja_itens SET produto_id = ? WHERE ean = ? AND produto_id IS NULL', [$id, $linha['ean']]);
+    json_resposta(['ok' => true]);
 }
 
 /**
