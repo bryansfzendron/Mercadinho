@@ -724,16 +724,6 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--marca); out
     .progresso-barra.indeterminada > span { animation: none; }
 }
 
-/* Barra de progresso da meta. */
-.meta-barra {
-    height: 10px; border-radius: 99px; background: rgba(127, 127, 127, .15);
-    overflow: hidden; margin: .45rem 0 .3rem;
-}
-.meta-barra > span { display: block; height: 100%; background: var(--positivo); border-radius: 99px; }
-.meta-barra.batida > span { background: var(--positivo); }
-.meta-topo { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
-.meta-valor { font-size: 1.25rem; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.meta-alvo { font-size: .8rem; color: var(--suave); font-variant-numeric: tabular-nums; }
 .sem-topo { margin-top: 0; }
 /* O padding do cartao da lista quando o item nao e um link. */
 .linha-cartao { padding: .7rem .85rem; }

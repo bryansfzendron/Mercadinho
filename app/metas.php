@@ -179,6 +179,32 @@ function meta_progresso(float $realizado, float $meta, int $corridos, int $no_me
     ];
 }
 
+/**
+ * O que a tela Metas diz de uma meta, alem do progresso: um so "por dia" para
+ * a tela inteira e a distancia do plano. Funcao pura.
+ *
+ *  - `necessario`: o que falta dividido pelos dias que restam CONTANDO hoje,
+ *    que ainda corre. Null em mes fechado, sem meta ou com a meta batida.
+ *  - `plano`: onde a linha reta da meta esta no ultimo dia vivido; e a mesma
+ *    regua da projecao, entao "no ritmo" aqui e o "no ritmo" do mapa da Loja.
+ *
+ * @param array $m meta_progresso() @param bool $corre o mes ainda nao fechou
+ */
+function meta_situacao(array $m, int $corridos, int $no_mes, bool $corre): array
+{
+    $plano = $no_mes > 0 ? $m['meta'] / $no_mes * min($corridos, $no_mes) : 0.0;
+    $dias  = $corre ? $m['restam'] + 1 : 0;
+    return $m + [
+        'corre'      => $corre,
+        'dias'       => $dias,
+        'plano'      => $plano,
+        'contra'     => round($m['realizado'] - $plano, 2),
+        'necessario' => $m['tem_meta'] && !$m['batida'] && $dias > 0 ? $m['falta'] / $dias : null,
+        'estado'     => !$m['tem_meta'] ? 'sem' : ($m['batida'] ? 'batida'
+            : (!$corre ? 'perdida' : (round($m['realizado'] - $plano, 2) >= 0 ? 'ritmo' : 'atras'))),
+    ];
+}
+
 /** Dias corridos e dias do mes da data dada (padrao: hoje). */
 function metas_dias(?string $hoje = null): array
 {

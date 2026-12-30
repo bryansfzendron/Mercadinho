@@ -183,6 +183,17 @@ checar('e o alvo dela e zero', metas_alvos(7, $empresa, $zerado)['faturamento'],
 // Empresa sem meta nenhuma nao quebra a tela.
 checar('empresa sem meta devolve zero', metas_alvos(0, [], $semNada)['faturamento'], 0.0);
 
+
+// Um "por dia" so na tela, contando hoje.
+$sit = static fn (float $r, float $m, int $dia, int $mes = 31, bool $corre = true): array => meta_situacao(meta_progresso($r, $m, $dia, $mes), $dia, $mes, $corre);
+quase('dia 30 de 31: falta dividido por 2', $sit(27000.0, 29000.0, 30)['necessario'], 1000.0);
+quase('ultimo dia: tudo hoje', $sit(27000.0, 29000.0, 31)['necessario'], 2000.0);
+checar('batida nao pede nada por dia', [$sit(30000.0, 29000.0, 30)['necessario'], $sit(30000.0, 29000.0, 30)['estado']], [null, 'batida']);
+checar('mes fechado nao pede nada por dia', [$sit(1.0, 2.0, 31, 31, false)['necessario'], $sit(1.0, 2.0, 31, 31, false)['estado']], [null, 'perdida']);
+checar('sem meta', [$sit(100.0, 0.0, 10)['necessario'], $sit(100.0, 0.0, 10)['estado']], [null, 'sem']);
+quase('contra o plano', $sit(900.0, 3000.0, 10, 30)['contra'], -100.0);
+checar('no ritmo e o mesmo criterio da projecao', [$sit(1000.0, 3000.0, 10, 30)['estado'], $sit(999.0, 3000.0, 10, 30)['estado']], ['ritmo', 'atras']);
+
 // ------------------------------------------------ PDV inaugurado no meio do mes
 $ab = metas_abertura('2026-09-16', '2026-09-20');
 quase('abriu dia 16 de 30: metade do mes', $ab['fracao'], 15 / 30);

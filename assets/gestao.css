@@ -950,3 +950,34 @@ html:has(.mn-fixa) { scroll-padding: 5rem 0 calc(11rem + env(safe-area-inset-bot
 .vd-reconferir { display: grid; justify-items: start; margin: .4rem 0 0; }
 .vd-reconferir .vt-link { min-height: 44px; }
 @media (min-width: 760px) { .vd-coluna { gap: 1rem; } .vd-ver { width: fit-content; } .vd-filtros { grid-template-columns: 320px auto; justify-content: start; } }
+
+/* ---------- Metas ---------- */
+.mt-cabeca { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .8rem; }
+.mt .mt-selo { white-space: normal; }
+.mt-valor { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5rem; margin: .5rem 0 .4rem; font-size: 1.7rem; font-weight: 800; line-height: 1.2; }
+.mt-valor small { color: var(--suave); font-size: .95rem; font-weight: 400; }
+.mt-valor b { margin-left: auto; font-size: 1.15rem; }
+.mt-barra { position: relative; display: block; height: 12px; border-radius: 99px; background: #f7eadc; }
+.mt-barra i { display: block; height: 100%; border-radius: 99px; background: #c2410c; }
+.mt-ritmo i, .mt-batida i { background: var(--positivo); } .mt-atras i { background: #d9820f; } .mt-perdida i { background: #d92d20; }
+.mt-barra b { position: absolute; top: -4px; width: 3px; height: calc(100% + 8px); margin-left: -1px; border-radius: 2px; background: var(--texto); }
+.mt-acao { margin: .7rem 0; font-size: 1rem; line-height: 1.45; } .mt-acao b { font-weight: 800; }
+.mt-dados { margin: 0; }
+.mt-dados div { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); gap: .8rem; padding: .55rem 0; border-top: 1px solid var(--borda); }
+.mt-dados dt { color: var(--suave); font-size: .9rem; } .mt-dados dd { margin: 0; }
+.mt-dados small { display: block; color: var(--suave); font-size: .84rem; line-height: 1.4; } .mt-dados small span { font-weight: 700; }
+.mt-como summary, .mt-dias summary { display: flex; align-items: center; min-height: 44px; margin: -.6rem 0; font-weight: 700; cursor: pointer; }
+.mt-como p { margin: .6rem 0 0; font-size: .92rem; line-height: 1.5; }
+.mt-pdvs a { grid-template-columns: minmax(0, 1fr); gap: .35rem; padding: .9rem 0; }
+.mt-nome { margin-bottom: .1rem; } .mt-pior { padding: .1rem .5rem; border-radius: 99px; background: #fde4e1; color: #a51d12; font-size: .8rem; font-weight: 700; white-space: nowrap; }
+.mt-linha { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5rem; margin-top: .2rem; }
+.mt-linha > span { min-width: 5.6rem; color: var(--suave); font-size: .9rem; }
+.mt-pdvs .mt-linha small { display: inline; }
+.mt-pdvs .mt-selo { justify-self: start; } .mt-pdvs .mt-barra { height: 8px; }
+.mt-dias table { width: 100%; margin-top: .8rem; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
+.mt-dias th, .mt-dias td { padding: .55rem .2rem; border-top: 1px solid var(--borda); text-align: right; vertical-align: baseline; }
+.mt-dias thead th { border: 0; color: var(--suave); font-size: .78rem; font-weight: 600; text-transform: none; letter-spacing: 0; }
+.mt-dias th:first-child { text-align: left; white-space: nowrap; }
+.mt-dias small { color: var(--suave); font-size: .76rem; font-weight: 400; } .mt-dias td small { display: block; }
+.mt-dias td span { font-weight: 700; }
+.mt-hoje { background: #fdeadd; } .mt-hoje small { color: #5f5348; } .mt-futuro { color: var(--suave); }

@@ -2193,69 +2193,80 @@ function rota_dashboard(array $u): void
 /** Metas do mes: quanto entrou, quanto falta e se o ritmo chega la. */
 function rota_metas(array $u): void
 {
-    $p = custos_parametros();
+    $hoje = date('Y-m-d');
+    $mes  = is_string($_GET['mes'] ?? null) && preg_match('/^20\d\d-(0[1-9]|1[0-2])$/', $_GET['mes']) ? min($_GET['mes'], date('Y-m')) : date('Y-m');
+    $de    = $mes . '-01';
+    $ate   = min(date('Y-m-t', strtotime($de)), $hoje);
+    $corre = $mes === date('Y-m');
 
-    // Filtro de mes (padrao: mes corrente)
-    $mes_ref = $_GET['mes'] ?? date('Y-m');
-    $de      = date('Y-m-01', strtotime($mes_ref . '-01'));
-    $ate     = date('Y-m-t', strtotime($mes_ref . '-01'));
-    $hoje    = date('Y-m-d');
-    if ($ate > $hoje) {
-        $ate = $hoje;
-    }
-
+    $pdvs   = array_map('nome_exibir', array_column(vendas_pdvs(), 'nome', 'id'));
     $pdv_id = (int) ($_GET['pdv_id'] ?? 0);
+    $pdv_id = isset($pdvs[$pdv_id]) ? $pdv_id : 0;
+    $p      = custos_parametros();
 
-    $f = ['de' => $de, 'ate' => $ate, 'agrupar' => 'produto'];
-    if ($pdv_id) {
-        $f['pdv_id'] = $pdv_id;
+    // Uma conta por recorte: a empresa (0) e cada PDV, sempre contra a meta dele.
+    $contas = [];
+    foreach ([0, ...array_keys($pdvs)] as $id) {
+        $r = vendas_relatorio(['de' => $de, 'ate' => $ate, 'agrupar' => 'forma', 'pdv_id' => $id])['resultado'];
+        [$dia, $no_mes] = metas_dias($ate);
+        $alvos = metas_alvos($id, $p, metas_do_pdv($id), $id ? null : metas_de_todos_pdvs($ate));
+        // PDV aberto no meio do mes: a meta vale so dos dias em que ele existia.
+        $inaug = $id ? metas_inauguracao($id) : null;
+        if ($id) {
+            $ab = metas_abertura($inaug, $ate);
+            $alvos['faturamento'] *= $ab['fracao'];
+            $alvos['lucro']       *= $ab['fracao'];
+            if ($ab['no_mes'] > 0) {
+                [$dia, $no_mes] = [$ab['corridos'], $ab['no_mes']];
+            }
+        }
+        $contas[$id] = [
+            'nome'    => $pdvs[$id] ?? '',
+            'fat'     => meta_situacao(meta_progresso($r['receita'], $alvos['faturamento'], $dia, $no_mes), $dia, $no_mes, $corre),
+            'luc'     => meta_situacao(meta_progresso($r['lucro'], $alvos['lucro'], $dia, $no_mes), $dia, $no_mes, $corre),
+            'propria' => $alvos['propria'], 'inaug' => $inaug, 'vendas' => (int) $r['vendas'], 'dia' => $dia, 'no_mes' => $no_mes,
+        ];
     }
-    $r = vendas_relatorio($f);
-    [$dia, $no_mes] = metas_dias($ate);
+    $c = $contas[$pdv_id];
 
-    // A meta acompanha o filtro. Sem PDV escolhido vale a da empresa; com um
-    // escolhido vale a dele, e so a dele — comparar o faturamento de um
-    // container com a meta do conjunto era medir contra um alvo que nunca foi
-    // dele.
-    $alvos = metas_alvos($pdv_id, $p, metas_do_pdv($pdv_id), $pdv_id ? null : metas_de_todos_pdvs($ate));
-    // PDV aberto no meio do mes: a meta vale so dos dias em que ele existia.
-    $inaug = $pdv_id ? metas_inauguracao($pdv_id) : null;
-    if ($pdv_id) {
-        $ab = metas_abertura($inaug, $ate);
-        $alvos['faturamento'] *= $ab['fracao'];
-        $alvos['lucro']       *= $ab['fracao'];
-        if ($ab['no_mes'] > 0) {
-            [$dia, $no_mes] = [$ab['corridos'], $ab['no_mes']];
+    $plano = [];
+    foreach (['fat' => false, 'luc' => true] as $k => $lucro) {
+        $plano[$k] = $c[$k]['tem_meta'] ? metas_breakdown_diario($c[$k]['meta'], $c[$k]['realizado'], $de, $ate, $pdv_id ?: null, $c['inaug'], $lucro)['diario'] : [];
+    }
+
+    // Mes anterior ate o mesmo ponto. Lucro nao tem corte por hora: compara
+    // dias inteiros, ate ontem, dos dois lados.
+    $sync  = q1('SELECT status, atualizado_em FROM sync_estado WHERE fonte = ?', [sync_chave('vendas')]);
+    $antes = ['fat' => null, 'luc' => null];
+    $trecho = vendas_comparar_com($corre ? 'mes' : 'passado', $de, $ate, vendas_corte($sync, date('Y-m-d H:i:s')), $hoje);
+    if ($trecho) {
+        $v = vendas_total_entre($trecho[0], $trecho[1], ['pdv_id' => $pdv_id]);
+        $antes['fat'] = [$c['fat']['realizado'], $v['total'], $trecho[2]];
+    }
+    $ontem = $corre ? date('Y-m-d', strtotime('-1 day')) : $ate;
+    if ($ontem >= $de) {
+        $ini = date('Y-m-01', strtotime($de . ' -1 day'));
+        $fim = $corre ? min(date('Y-m-t', strtotime($ini)), substr($ini, 0, 8) . substr($ontem, 8)) : date('Y-m-t', strtotime($ini));
+        $lucro = static fn (string $d, string $a): float => (float) vendas_relatorio(['de' => $d, 'ate' => $a, 'agrupar' => 'forma', 'pdv_id' => $pdv_id])['resultado']['lucro'];
+        if (vendas_total_entre($ini . ' 00:00:00', $fim . ' 23:59:59', ['pdv_id' => $pdv_id])['n'] > 0) {
+            $antes['luc'] = [$corre ? $lucro($de, $ontem) : $c['luc']['realizado'], $lucro($ini, $fim),
+                $corre ? 'De ' . data_fmt($ini) . ' a ' . data_fmt($fim) : mes_nome($ini) . ' inteiro'];
         }
     }
-    $meta_propria = $alvos['propria'];
 
-    $fat = meta_progresso($r['resultado']['receita'], $alvos['faturamento'], $dia, $no_mes)
-         + ['dia' => $dia, 'no_mes' => $no_mes];
-    $luc = meta_progresso($r['resultado']['lucro'], $alvos['lucro'], $dia, $no_mes)
-         + ['dia' => $dia, 'no_mes' => $no_mes];
-
-    // Breakdown diario para faturamento e lucro
-    $breakdown_fat = metas_breakdown_diario($alvos['faturamento'], $r['resultado']['receita'], $de, $ate, $pdv_id ?: null, $inaug);
-    $breakdown_luc = metas_breakdown_diario($alvos['lucro'], $r['resultado']['lucro'], $de, $ate, $pdv_id ?: null, $inaug, true);
-
-    $meses = [1 => 'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
-              'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-    $mes_num = (int) date('n', strtotime($mes_ref));
-    $mes = $meses[$mes_num] . ' de ' . date('Y', strtotime($mes_ref));
-
-    // Meses disponiveis para o select (ultimos 12 meses)
-    $meses_disponiveis = [];
+    // Ultimos 12 meses. "first day of": no dia 31, "-1 month" pularia setembro.
+    $meses = [];
     for ($i = 0; $i < 12; $i++) {
-        // "first day of": no dia 31, "-1 month" cai em 31/09 = 01/10 e o
-        // select mostrava outubro duas vezes e nenhum setembro.
         $d = date('Y-m', strtotime("first day of -$i months"));
-        $meses_disponiveis[$d] = $meses[(int) date('n', strtotime($d . '-01'))] . ' de ' . date('Y', strtotime($d . '-01'));
+        $meses[$d] = ucfirst(mes_nome($d . '-01')) . ' de ' . substr($d, 0, 4);
     }
+    $meses += [$mes => ucfirst(mes_nome($de)) . ' de ' . substr($mes, 0, 4)];
 
-    $pdvs = vendas_pdvs();
-
-    ver('metas', compact('fat', 'luc', 'p', 'mes', 'mes_ref', 'meses_disponiveis', 'breakdown_fat', 'breakdown_luc', 'pdv_id', 'pdvs', 'de', 'ate', 'alvos', 'meta_propria'), 'Metas');
+    ver('metas', compact('mes', 'de', 'ate', 'corre', 'meses', 'pdvs', 'pdv_id', 'contas', 'c', 'plano', 'antes', 'sync') + [
+        'empresa' => ['fat' => (float) $p['meta_faturamento'], 'luc' => (float) $p['meta_lucro']],
+        'soma'    => metas_de_todos_pdvs($ate) !== [],
+        'primeira' => (string) qv('SELECT DATE(MIN(v.data_hora)) FROM vendas v WHERE ' . conta_venda_sql('v.pdv_id')),
+    ], 'Metas');
 }
 
 /**
