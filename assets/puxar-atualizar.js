@@ -135,7 +135,12 @@
             ind.style.transform = `translate(-50%, ${d - 56}px)`;
             ind.style.opacity = Math.min(1, d / LIMIAR);
         };
-        const recolher = () => { pos(0, true); ind.classList.remove('pronto', 'girando'); };
+        const recolher = () => {
+            pos(0, true);
+            ind.classList.remove('pronto', 'girando');
+            // Na Inicio o indicador fica sempre a vista: volta ao "atualizado as".
+            if (ind.dataset.repouso) txt.textContent = ind.dataset.repouso;
+        };
 
         async function sincronizar() {
             if (ocupado) return;

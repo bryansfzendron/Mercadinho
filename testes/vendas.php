@@ -411,5 +411,26 @@ checar('sem nome, o PDV vira "PDV n"',
     vendas_venda_da_transacao(['pointOfSaleId' => 3])['pdv_nome'], 'PDV 3');
 checar('transacao sem itens nao quebra', vendas_venda_da_transacao(['id' => 1])['itens'], []);
 
+// ------------------------------------------- a comparacao da tela de inicio
+$t = vendas_trechos_anteriores('2026-12-30 10:30:00');
+checar('ontem so ate a mesma hora', $t['hoje'], ['2026-12-29 00:00:00', '2026-12-29 10:30:00']);
+checar('semana passada do domingo ate a mesma quarta', $t['semana'], ['2026-12-20 00:00:00', '2026-12-23 10:30:00']);
+checar('mes passado ate o mesmo dia', $t['mes'], ['2026-11-01 00:00:00', '2026-11-30 10:30:00']);
+$t = vendas_trechos_anteriores('2026-03-31 09:00:00');
+checar('dia 31 contra fevereiro: o mes inteiro', $t['mes'], ['2026-02-01 00:00:00', '2026-02-28 23:59:59']);
+$t = vendas_trechos_anteriores('2027-01-01 08:00:00');
+checar('virada do ano', $t['mes'], ['2026-12-01 00:00:00', '2026-12-01 08:00:00']);
+checar('virada do ano, ontem', $t['hoje'], ['2026-12-31 00:00:00', '2026-12-31 08:00:00']);
+
+checar('alta', vendas_variacao(120.0, 100.0), 20);
+checar('queda', vendas_variacao(75.0, 100.0), -25);
+checar('sem base nao ha comparacao', vendas_variacao(50.0, 0.0), null);
+
+$agora = '2026-12-30 15:00:00';
+checar('vale a hora da coleta', vendas_corte(['status' => 'ok', 'atualizado_em' => '2026-12-30 14:55:00'], $agora), '2026-12-30 14:55:00');
+checar('coletando agora', vendas_corte(['status' => 'rodando', 'atualizado_em' => $agora], $agora), $agora);
+checar('coleta que falhou nao compara', vendas_corte(['status' => 'erro', 'atualizado_em' => $agora], $agora), null);
+checar('coleta de ontem nao compara', vendas_corte(['status' => 'ok', 'atualizado_em' => '2026-12-29 23:55:00'], $agora), null);
+
 printf("\n%d passaram, %d falharam\n", $ok, $falhou);
 exit($falhou > 0 ? 1 : 0);

@@ -1,0 +1,133 @@
+/* A tela Inicio no tema claro da Loja. Carregado so em "/", depois do vitrine.css,
+   de onde vem a paleta (.vitrine). Escopo: body.gestao. */
+.gestao { --positivo: #12805c; padding-bottom: calc(6.6rem + env(safe-area-inset-bottom)); }
+.gestao .conteudo { max-width: 1100px; }
+.gestao h2 { margin: 0; font-size: 1.1rem; font-weight: 800; }
+.gs, .gs-colunas, .gs-resumo { display: grid; gap: .8rem; grid-template-columns: minmax(0, 1fr); }
+.gestao .cartao, .gestao .aviso { margin: 0; }
+.gs-so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- cabecalho ---------- */
+.gestao .topo { padding-bottom: .5rem; padding-top: calc(.5rem + env(safe-area-inset-top)); background: var(--fundo); color: var(--texto); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.gestao .topo.rolado { border-bottom-color: var(--borda); }
+.gestao .topo::after { background: linear-gradient(rgba(36, 26, 18, .06), transparent); }
+#gs-avatar { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--laranja-escuro); color: #fff; font-size: 1.05rem; font-weight: 800; cursor: pointer; }
+#gs-menu { position: absolute; top: calc(100% + .2rem); right: 1rem; min-width: 210px; padding: .4rem; background: #fff; border: 1px solid var(--borda); border-radius: 16px; box-shadow: 0 12px 30px rgba(36, 26, 18, .16); font-size: 1rem; }
+#gs-menu p { margin: 0; padding: .6rem .7rem; border-bottom: 1px solid var(--borda); font-weight: 700; overflow-wrap: anywhere; }
+#gs-menu a { display: flex; align-items: center; min-height: 44px; padding: 0 .7rem; border-radius: 10px; color: var(--texto); }
+#gs-menu a:last-child { color: var(--vermelho); }
+#gs-menu a:hover { background: var(--fundo); text-decoration: none; }
+
+/* ---------- saudacao e sincronizacao ---------- */
+.gs-ola h1 { margin: 0; font-size: 1.45rem; }
+.gs-ola p { margin: .15rem 0 0; color: var(--suave); font-size: .9rem; }
+/* O balao do puxar vira texto nesta linha: o puxar-atualizar.js escreve
+   transform e opacity no proprio elemento, dai os !important. */
+.gestao #puxar { position: static; display: inline; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font-size: inherit;
+    -webkit-backdrop-filter: none; backdrop-filter: none; transform: none !important; opacity: 1 !important; }
+.gestao #puxar svg { width: 14px; height: 14px; margin-right: .25rem; vertical-align: -2px; color: inherit; }
+.gestao #puxar.gs-atrasado { color: var(--vermelho); font-weight: 600; }
+
+/* ---------- ponto de venda ---------- */
+.gs-pdv .vf-campo { height: 52px; padding: 0 .9rem; border: 1px solid #e6d3bf; border-radius: 14px; background: #fff; font-size: 1rem; font-weight: 700; }
+.gs-pdv .vf-campo:focus-within { outline: 3px solid var(--laranja-escuro); outline-offset: 2px; }
+.gs-pdv .vf-campo > svg:first-child { color: var(--laranja-escuro); }
+
+/* ---------- cartao de vendas ---------- */
+/* O laranja vivo fica no alto, atras das abas; onde ha texto branco miudo o
+   fundo ja escureceu o bastante para o contraste AA. */
+.gs-venda { position: relative; padding: .9rem; border-radius: 16px; color: #fff; background: linear-gradient(178deg, #f26b1d 0, #cf450e 34%); box-shadow: 0 8px 22px rgba(194, 63, 12, .22); }
+.gs-abas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: rgba(110, 34, 4, .5); }
+.gs-abas button { min-height: 42px; padding: 0; border: 0; border-radius: 10px; background: none; color: #fff; font-size: .95rem; font-weight: 700; cursor: pointer; transition: background-color .2s ease, color .2s ease; }
+.gs-abas button[aria-pressed="true"] { background: #fff; color: var(--laranja-escuro); }
+.gestao .gs-venda :focus-visible { outline-color: #fff; }
+.gs-rotulo { margin: 1.1rem 0 0; font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.gs-valor { margin: .1rem 0 .5rem; font-size: clamp(2.2rem, 11vw, 2.9rem); font-weight: 800; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+/* Verde e vermelho nao se leem em cima do laranja: a comparacao tem fundo proprio. */
+.gs-contra { display: inline-block; margin: 0; padding: .35rem .7rem; border-radius: 12px; background: #fff; color: var(--texto); font-size: .9rem; line-height: 1.3; }
+.gs-contra b { font-weight: 800; }
+.gs-alta b, .gs-alta [aria-hidden] { color: var(--positivo); }
+.gs-queda b, .gs-queda [aria-hidden] { color: var(--vermelho); }
+.gs-detalhes { display: flex; align-items: center; justify-content: flex-end; width: fit-content; min-height: 40px; margin: .3rem 0 -.4rem auto; color: #fff; font-size: .9rem; font-weight: 600; }
+.gs-detalhes svg { width: 18px; height: 18px; }
+
+/* ---------- metricas ---------- */
+.gs-metricas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.gs-metrica { display: flex; flex-direction: column; justify-content: center; min-width: 0; margin: 0; padding: .7rem .6rem; background: #fff; border: 1px solid var(--borda); border-radius: 16px; box-shadow: var(--sombra-cartao); color: var(--texto); font: inherit; text-align: left; }
+button.gs-metrica { cursor: pointer; }
+.gs-metrica > span { color: var(--suave); font-size: .66rem; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; white-space: nowrap; }
+.gs-metrica strong { width: fit-content; margin: .1rem 0; font-size: clamp(.8rem, 4.2vw, 1.1rem); font-weight: 800; letter-spacing: -.02em; white-space: nowrap; }
+.gs-metrica small { color: var(--suave); font-size: .78rem; }
+.gs-cheio, .gs-inteiro .gs-curto { display: none; }
+.gs-inteiro .gs-cheio { display: inline; font-size: clamp(.74rem, 3.6vw, .9rem); }
+
+/* ---------- alerta ---------- */
+.gs-alerta { display: flex; align-items: center; gap: .6rem; min-height: 52px; padding: .6rem .9rem; border: 1px solid #f6c9a6; border-radius: 16px; background: #fdeadd; color: var(--texto); font-size: .92rem; line-height: 1.35; }
+.gs-alerta:hover { text-decoration: none; }
+.gs-alerta > span { flex: 1; }
+.gs-alerta svg { flex: none; width: 24px; height: 24px; color: var(--laranja-escuro); }
+.gs-alerta > b { color: var(--laranja-escuro); }
+
+/* ---------- sete dias ---------- */
+.gs-cabeca { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 .6rem; }
+.gs-cabeca p { margin: 0; color: var(--suave); font-size: .9rem; }
+.gs-cabeca b { color: var(--texto); font-weight: 800; }
+.gs-barras { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: .7rem; }
+.gs-barras button { display: flex; flex-direction: column; align-items: center; gap: .3rem; min-width: 0; padding: 0; border: 0; background: none; color: var(--suave); font-size: .8rem; cursor: pointer; }
+.gs-trilho { display: flex; align-items: flex-end; width: 62%; max-width: 44px; height: 120px; border-bottom: 2px solid var(--borda); }
+.gs-trilho > span { width: 100%; border-radius: 7px 7px 0 0; background: #fbcba8; }
+.gs-hoje .gs-trilho > span { background: var(--laranja); }
+.gs-hoje .gs-dia { color: var(--laranja-escuro); font-weight: 800; }
+.gs-barras [aria-pressed="true"] .gs-trilho > span { box-shadow: inset 0 0 0 2px var(--laranja-escuro); }
+.gs-barras [aria-pressed="true"] .gs-dia { font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- mais vendidos ---------- */
+.gs-sub { margin: .1rem 0 .2rem; color: var(--suave); font-size: .88rem; }
+.gs-vendidos ul { list-style: none; margin: 0; padding: 0; }
+.gs-vendidos ul:not(.itens-compra) > li + li { border-top: 1px solid var(--borda); }
+.gs-vendidos summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .1rem .8rem; padding: .7rem 0; list-style: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.gs-vendidos summary::-webkit-details-marker { display: none; }
+.gs-nome { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: .98rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.gs-total { font-weight: 800; text-align: right; white-space: nowrap; }
+.gs-qtd { color: var(--suave); font-size: .86rem; }
+.gs-ganho { justify-self: end; color: var(--positivo); font-size: .86rem; font-weight: 700; white-space: nowrap; }
+.gs-perda { color: var(--vermelho); }
+.gs-conta { margin: 0 0 .6rem; padding: .6rem .8rem; border-radius: 12px; background: var(--fundo); font-size: .88rem; }
+.gs-conta div { display: flex; justify-content: space-between; gap: .8rem; padding: .15rem 0; }
+.gs-conta dt { color: var(--suave); }
+.gs-conta dd { margin: 0; white-space: nowrap; }
+.gs-conta div:last-child { margin-top: .3rem; padding-top: .4rem; border-top: 1px solid #ecd9c4; }
+.gs-conta div:last-child > * { color: var(--texto); font-weight: 800; }
+.gs-vendidos .itens-compra { padding: 0 .8rem .6rem; }
+.gs-vendidos .vendido-titulo, .gs-vendidos [data-detalhe-corpo] > .ajuda { margin-left: 0; margin-right: 0; padding-left: .8rem; padding-right: .8rem; }
+.gs-vendidos .ver-mais-baixo { border-top: 1px solid var(--borda); }
+.gs-vendidos .ver-mais { min-height: 44px; }
+.gs-vazio { display: flex; flex-direction: column; align-items: center; margin: 0; padding: 1.4rem 0 1rem; text-align: center; }
+.gs-vazio svg { width: 44px; height: 44px; margin-bottom: .4rem; color: #d9b08c; }
+.gs-vazio span { color: var(--suave); font-size: .92rem; }
+
+/* ---------- carregando ---------- */
+/* Trocar de PDV tapa os numeros antigos; sincronizar so os esmaece, porque
+   eles continuam valendo ate chegarem os novos. */
+.gs-carregando .gs-dado { border-radius: 8px; background: linear-gradient(100deg, #f3e4d4 35%, #fcf3ea 50%, #f3e4d4 65%) 0 0 / 220% 100%; animation: vt-brilho 1.2s linear infinite; }
+.gs-carregando .gs-dado, .gs-carregando .gs-dado * { color: transparent !important; }
+.gs-carregando .gs-valor .gs-dado { background: rgba(255, 255, 255, .3); }
+.gs-carregando .gs-trilho > span { background: #f3e4d4 !important; box-shadow: none !important; }
+.gs-carregando .gs-vendidos, .gs-carregando .gs-barras { pointer-events: none; }
+.gs-dado { transition: opacity .2s ease; }
+.gs:has(#puxar.girando) .gs-dado { opacity: .5; }
+
+@media (min-width: 760px) {
+    .gs { gap: 1rem; }
+    .gs-pdv { max-width: 420px; }
+    .gs-resumo { gap: 1rem; }
+    .gs-colunas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+    .gs-venda, .gestao .cartao { padding: 1.2rem; }
+    .gs-metricas { gap: .8rem; }
+    .gs-metrica { padding: 1rem 1.2rem; }
+    .gs-trilho { height: 190px; }
+    .gs-metrica > span { font-size: .76rem; }
+    .gs-metrica strong { font-size: 1.3rem; }
+    .gs-curto { display: none; }
+    .gs-cheio, .gs-inteiro .gs-cheio { display: inline; font-size: inherit; }
+}

@@ -426,6 +426,51 @@ function fator_fmt(float $venda, float $custo): string
     return number_format($venda / $custo, 2, ',', '.');
 }
 
+/**
+ * O nome de produto ou PDV para ler na tela: "FILE DE PEITO SADIA 1KG" vira
+ * "Filé de Peito Sadia 1kg". So muda a exibicao, nunca o que esta gravado.
+ * Funcao pura.
+ *
+ * Mexe apenas nas palavras inteiras em maiuscula: o que ja veio escrito com
+ * minuscula alguem escreveu assim de proposito.
+ */
+function nome_exibir(string $nome): string
+{
+    static $ligacao = ['A', 'AO', 'AS', 'C', 'COM', 'DA', 'DAS', 'DE', 'DO', 'DOS', 'E', 'EM', 'NA', 'NO', 'O', 'P', 'PARA', 'POR', 'S', 'SEM'];
+    static $siglas  = ['AA', 'AAA', 'BBQ', 'IPA', 'LED', 'PET', 'TV', 'UHT'];
+    // ponytail: so as palavras comuns no catalogo; faltou um acento, entra aqui.
+    static $acentos = [
+        'ACAI' => 'açaí', 'ACUCAR' => 'açúcar', 'AGUA' => 'água', 'ALCOOL' => 'álcool', 'AVELA' => 'avelã', 'AVELAS' => 'avelãs',
+        'CAES' => 'cães', 'CAFE' => 'café', 'CHA' => 'chá', 'CITRICAS' => 'cítricas', 'ENERGETICO' => 'energético',
+        'FEIJAO' => 'feijão', 'FILE' => 'filé', 'FRANCES' => 'francês', 'GUARANA' => 'guaraná', 'HAMBURGUER' => 'hambúrguer',
+        'INSTANTANEO' => 'instantâneo', 'LACTEA' => 'láctea', 'LIMAO' => 'limão', 'LINGUICA' => 'linguiça', 'MACARRAO' => 'macarrão',
+        'MARACUJA' => 'maracujá', 'OLEO' => 'óleo', 'PACOCA' => 'paçoca', 'PAO' => 'pão', 'PESSEGO' => 'pêssego', 'PICOLE' => 'picolé',
+        'REQUEIJAO' => 'requeijão', 'SABAO' => 'sabão', 'SACHE' => 'sachê', 'TUBAINA' => 'tubaína', 'UNICORNIO' => 'unicórnio',
+    ];
+
+    $nome = trim((string) preg_replace('/\s+/u', ' ', $nome));
+    // Peso e volume colados ou nao no numero: 1KG, 41,5G, 350ML. Litro fica "L".
+    $nome = (string) preg_replace_callback('/(\d\s?)(KG|G|ML|MG|CM|MM|UN|UNID)(?![\p{L}\p{N}])/u',
+        static fn (array $m): string => $m[1] . mb_strtolower($m[2]), $nome);
+
+    $nome = (string) preg_replace('/(\d)\s?LTS?(?![\p{L}\p{N}])/u', '$1L', $nome);
+
+    $fim = strlen($nome);
+    return (string) preg_replace_callback("/(?<![\\p{L}\\p{N}'’])\\p{Lu}[\\p{Lu}'’]*(?![\\p{L}\\p{N}'’])/u",
+        static function (array $m) use ($ligacao, $siglas, $acentos, $fim): string {
+            [$p, $onde] = $m[0];
+            if (in_array($p, $siglas, true)) {
+                return $p;
+            }
+            // Na ponta nao e ligacao: "Vitamina A", "A Granel".
+            if (in_array($p, $ligacao, true) && $onde > 0 && $onde + strlen($p) < $fim) {
+                return mb_strtolower($p);
+            }
+            $p = $acentos[$p] ?? mb_strtolower($p);
+            return mb_strtoupper(mb_substr($p, 0, 1)) . mb_substr($p, 1);
+        }, $nome, -1, $n, PREG_OFFSET_CAPTURE);
+}
+
 function qtd_fmt($v): string
 {
     $f = (float) $v;
@@ -749,6 +794,14 @@ function kpi_moldura(?float $variacao, bool $menor_melhor = false): string
 function titulo_loja(): string
 {
     return titulo_icone('Loja', 'loja');
+}
+
+/** "2026-12-30" -> "30 de dezembro". Funcao pura. */
+function dia_mes_extenso(string $iso): string
+{
+    $t = strtotime($iso);
+    $meses = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+    return date('j', $t) . ' de ' . $meses[(int) date('n', $t) - 1];
 }
 
 /** "2026-10-03" -> "3 de out. de 2026". Funcao pura. */

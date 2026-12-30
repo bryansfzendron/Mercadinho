@@ -746,6 +746,17 @@ function loja_listar(
         $onde[] = 'li.estoque > 0';
     } elseif ($estoque === 'sem') {
         $onde[] = 'li.estoque <= 0';
+    } elseif ($estoque === 'baixo') {
+        // No minimo do TouchPay ou abaixo dele, e com venda na ultima semana:
+        // sem o giro, a lista encheria de item parado. O zerado fica de fora
+        // porque zero aqui nao quer dizer que acabou (vende-se item com zero).
+        $onde[] = 'li.estoque > 0 AND li.estoque <= li.minimo
+                   AND (li.pdv_id, li.externo_produto_id) IN (
+                       SELECT v.pdv_id, vi.externo_produto_id
+                         FROM venda_itens vi JOIN vendas v ON v.id = vi.venda_id
+                        WHERE v.data_hora >= ? AND (v.resultado = ? OR v.resultado IS NULL))';
+        $args[] = date('Y-m-d 00:00:00', strtotime('-7 days'));
+        $args[] = 'Ok';
     }
     // Ordenar por vencimento so tem sentido entre quem tem vencimento. A
     // maioria da loja nao tem validade cadastrada, e mil linhas sem data no

@@ -734,6 +734,104 @@ function vendas_painel(?string $hoje = null, int $pdv_id = 0): array
 }
 
 /**
+ * Os trechos do passado contra os quais a capa compara: ontem, a semana
+ * passada e o mes passado, cada um cortado no MESMO ponto em que o atual esta.
+ * Meia quarta-feira contra uma semana inteira daria queda toda semana.
+ * Funcao pura.
+ *
+ * Dia 31 contra um mes de 30: vale o mes passado inteiro.
+ *
+ * @param string $corte 'Y-m-d H:i:s' ate onde vao os dados de agora
+ * @return array<string,array{0:string,1:string}> periodo => [de, ate]
+ */
+function vendas_trechos_anteriores(string $corte): array
+{
+    $d    = new DateTimeImmutable($corte);
+    $hora = $d->format('H:i:s');
+    [$domingo] = vendas_semana($d->format('Y-m-d'));
+
+    $mes_de = $d->modify('first day of last month');
+    $ultimo = (int) $mes_de->format('t');
+    $dia    = (int) $d->format('j');
+    $mes_ate = $dia > $ultimo
+        ? $mes_de->format('Y-m-') . $ultimo . ' 23:59:59'
+        : $mes_de->format('Y-m-') . sprintf('%02d', $dia) . ' ' . $hora;
+
+    return [
+        'hoje'   => [$d->modify('-1 day')->format('Y-m-d') . ' 00:00:00', $d->modify('-1 day')->format('Y-m-d') . ' ' . $hora],
+        'semana' => [(new DateTimeImmutable($domingo))->modify('-7 days')->format('Y-m-d') . ' 00:00:00',
+                     $d->modify('-7 days')->format('Y-m-d') . ' ' . $hora],
+        'mes'    => [$mes_de->format('Y-m-d') . ' 00:00:00', $mes_ate],
+    ];
+}
+
+/**
+ * Quanto vendeu em cada um desses trechos, com o mesmo corte das outras telas
+ * (vendas_filtro_sql).
+ *
+ * @return array{hoje:float,semana:float,mes:float}
+ */
+function vendas_totais_anteriores(string $corte, int $pdv_id = 0): array
+{
+    $trechos = vendas_trechos_anteriores($corte);
+    [$onde, $args] = vendas_filtro_sql([
+        'de'     => substr(min(array_column($trechos, 0)), 0, 10),
+        'ate'    => substr(max(array_column($trechos, 1)), 0, 10),
+        'pdv_id' => $pdv_id,
+    ]);
+    $colunas = [];
+    $args_colunas = [];
+    foreach ($trechos as $nome => [$de, $ate]) {
+        $colunas[] = "COALESCE(SUM(CASE WHEN v.data_hora BETWEEN ? AND ? THEN v.valor_pago ELSE 0 END), 0) AS $nome";
+        array_push($args_colunas, $de, $ate);
+    }
+    $r = q1('SELECT ' . implode(', ', $colunas) . ' FROM vendas v WHERE ' . $onde, array_merge($args_colunas, $args));
+    return array_map('floatval', $r ?: ['hoje' => 0, 'semana' => 0, 'mes' => 0]);
+}
+
+/**
+ * Variacao em % inteiro, ou null quando nao ha base para comparar.
+ * Funcao pura.
+ */
+function vendas_variacao(float $atual, float $anterior): ?int
+{
+    return $anterior > 0 ? (int) round(($atual - $anterior) / $anterior * 100) : null;
+}
+
+/**
+ * Ate que instante os dados de hoje valem, para comparar com o passado na
+ * mesma hora. Funcao pura.
+ *
+ * E a hora da ultima coleta que deu certo, e nao a do relogio: com a coleta
+ * parada desde as 9h, comparar com ontem ate as 15h mostraria uma queda que
+ * nao houve. Coleta que falhou, ou que e de outro dia, nao da base: null.
+ *
+ * @param array|null $sync status e atualizado_em da fonte "vendas"
+ */
+function vendas_corte(?array $sync, string $agora): ?string
+{
+    $status = $sync['status'] ?? 'rodando';
+    if ($status === 'rodando') {
+        return $agora;
+    }
+    $quando = (string) ($sync['atualizado_em'] ?? '');
+    return $status === 'ok' && substr($quando, 0, 10) === substr($agora, 0, 10) ? $quando : null;
+}
+
+/** Os ultimos sete dias, hoje no fim, com a altura de cada barra. */
+function vendas_sete_dias(string $hoje, int $pdv_id = 0): array
+{
+    $de = date('Y-m-d', strtotime($hoje . ' -6 days'));
+    [$onde, $args] = vendas_filtro_sql(['de' => $de, 'ate' => $hoje, 'pdv_id' => $pdv_id]);
+    $por_dia = array_column(q(
+        'SELECT DATE(v.data_hora) AS dia, COALESCE(SUM(v.valor_pago), 0) AS total
+           FROM vendas v WHERE ' . $onde . ' GROUP BY DATE(v.data_hora)',
+        $args
+    ), 'total', 'dia');
+    return grafico_alturas_diarias(grafico_serie_diaria(array_map('floatval', $por_dia), $de, $hoje));
+}
+
+/**
  * O que saiu no periodo, por dia e por produto — a materia-prima da lista
  * embaixo do cartao da capa.
  *

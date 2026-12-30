@@ -42,7 +42,7 @@ $ordens = [
 // Os atalhos levam os outros filtros junto, senao trocar de estoque perde a
 // busca e o PDV escolhidos.
 $base = ['q' => $busca, 'pdv' => $pdv_id, 'ordem' => $ordem];
-$estoques = ['' => 'Todos', 'com' => 'Com estoque', 'sem' => 'Sem estoque'];
+$estoques = ['' => 'Todos', 'com' => 'Com estoque', 'sem' => 'Sem estoque', 'baixo' => 'Estoque baixo'];
 $nome_pdv = 'todos';
 foreach ($pdvs as $p) {
     if ($pdv_id === (int) $p['id']) {

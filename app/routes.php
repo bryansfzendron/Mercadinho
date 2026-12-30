@@ -194,20 +194,11 @@ function rota_inicio(array $u): void
     $pdv_id = inicio_pdv_escolhido($pdvs);
 
     $painel = vendas_painel(null, $pdv_id);
-    // A semana inteira de uma vez: o grafico deixa escolher qualquer dia, e a
-    // lista embaixo tem que acompanhar sem voltar ao servidor. Sao os mesmos
-    // dias que o cartao desenha (e nao date() de novo), senao a virada de
-    // meia-noite entre uma consulta e a outra mostraria uma lista que nao bate
+    // O mesmo dia que o cartao mostra (e nao date() de novo), senao a virada
+    // de meia-noite entre uma consulta e a outra deixaria a lista sem bater
     // com o numero logo acima dela.
-    $cru = vendas_produtos_por_dia(
-        min($painel['mes']['de'], $painel['semana']['de']),
-        $painel['semana']['ate'],
-        $pdv_id
-    );
-    $vendidos = vendas_produtos_dobrar($cru) + [
-        'semana' => vendas_produtos_juntar($cru, $painel['semana']['de'], $painel['semana']['ate']),
-        'mes'    => vendas_produtos_juntar($cru, $painel['mes']['de'], $painel['mes']['ate']),
-    ];
+    $hoje = $painel['hoje']['data'];
+    $cru  = vendas_produtos_por_dia($hoje, $hoje, $pdv_id);
 
     // Custo e contribuicao de cada produto, com a MESMA conta da tela de
     // vendas — e por isso vendas_produtos_custear() delega a vendas_agrupar()
@@ -229,13 +220,26 @@ function rota_inicio(array $u): void
     $pct_variavel   = custos_pct_variavel_pdvs($por_pdv_forma, $params_por_pdv, custos_imposto_pct());
     $custos         = vendas_custo_por_produto(array_column($cru, 'produto_id'));
 
-    foreach ($vendidos as $quando => $lista) {
-        $vendidos[$quando] = vendas_produtos_custear(
-            $lista, $custos, (float) $params['cmv_padrao_pct'], $pct_variavel
-        );
+    $vendidos = vendas_produtos_custear(
+        vendas_produtos_ordenar($cru, PHP_INT_MAX), $custos, (float) $params['cmv_padrao_pct'], $pct_variavel
+    );
+
+    // Comparacao com o passado na mesma hora da ultima coleta (vendas_corte).
+    $sync  = q1('SELECT status, atualizado_em FROM sync_estado WHERE fonte = ?', [sync_chave('vendas')]);
+    $corte = vendas_corte($sync, date('Y-m-d H:i:s'));
+    $variacao = ['hoje' => null, 'semana' => null, 'mes' => null];
+    if ($corte !== null) {
+        foreach (vendas_totais_anteriores($corte, $pdv_id) as $periodo => $anterior) {
+            $variacao[$periodo] = vendas_variacao((float) $painel[$periodo]['total'], $anterior);
+        }
     }
 
-    ver('inicio', compact('painel', 'vendidos', 'pct_variavel', 'pdvs', 'pdv_id'), 'Inicio');
+    $sete_dias = vendas_sete_dias($hoje, $pdv_id);
+    // A mesma lista que o alerta abre, para os dois numeros baterem.
+    $estoque_baixo = count(loja_listar('', $pdv_id, 'nome', 'baixo'));
+
+    ver('inicio', compact('u', 'painel', 'vendidos', 'pdvs', 'pdv_id', 'sync', 'variacao', 'sete_dias', 'estoque_baixo'),
+        'Início, ' . dia_mes_extenso($hoje));
 }
 
 /**
@@ -823,7 +827,7 @@ function rota_loja(array $u): void
     $ordem   = (string) ($_GET['ordem'] ?? 'nome');
     // "1" e o link antigo, de quando o filtro era so uma caixa de marcar.
     $estoque = (string) ($_GET['estoque'] ?? '');
-    $estoque = $estoque === '1' ? 'com' : (in_array($estoque, ['com', 'sem'], true) ? $estoque : '');
+    $estoque = $estoque === '1' ? 'com' : (in_array($estoque, ['com', 'sem', 'baixo'], true) ? $estoque : '');
 
     $itens  = loja_listar($busca, $pdv_id, $ordem, $estoque);
     $totais = loja_totais($busca, $pdv_id, $estoque, $ordem);

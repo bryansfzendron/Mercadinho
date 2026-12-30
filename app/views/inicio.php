@@ -1,102 +1,55 @@
 <?php
 /**
- * A capa do app: quanto vendeu hoje e como foi a semana.
+ * A capa do app: quanto vendeu, se esta melhor ou pior que antes e o que pede
+ * atencao hoje. Tema claro da Loja, em assets/gestao.css (so nesta tela).
  *
- * Um cartao so, com tres caras. "Atual" responde de relance (hoje em numero
- * grande, o mes logo abaixo); "Semana" abre o grafico de sete colunas e deixa
- * tocar num dia para ver aquele dia — sem dia escolhido, o numero e a semana
- * inteira; "Mes" mostra o mes ate hoje, dia a dia.
+ * Nenhuma conta e feita aqui: os numeros vem prontos da rota.
  *
- * O mes tambem e tocavel, do mesmo jeito: tocar num dia mostra aquele dia,
- * tocar de novo volta para o mes. Trinta e uma barras finas sao alvo ruim de
- * dedo, entao cada dia ocupa a faixa inteira do grafico (sem vao) e da para
- * arrastar o dedo de lado para correr os dias.
- *
- * Embaixo do cartao, o que saiu hoje. Escanear e bipar nao moram mais aqui:
- * os dois botoes ja estao na tela de notas, e repetidos na capa so empurravam
- * a lista do dia para baixo da dobra.
- *
- * A lista segue o grafico: tocar num dia troca os produtos junto com o numero.
- * Os blocos (cada dia da semana e do mes, mais a semana e o mes inteiros) ja
- * vem prontos do servidor e o JS so troca qual esta visivel — assim o preco
- * continua sendo formatado num lugar so, e trocar de dia nao espera rede.
- *
- * @var array $painel   de vendas_painel()
- * Cada produto mostra o que sobrou depois da mercadoria e dos percentuais
- * que acompanham o faturamento (maquininha, condominio, franquia, imposto),
- * e quanto custou — a mesma conta e os mesmos numeros da aba de vendas.
- *
- * @var array $vendidos 'Y-m-d' => produtos daquele dia, mais 'semana' e 'mes'
- * @var array $pdvs     os PDVs com venda, para o filtro
- * @var int   $pdv_id   o PDV mostrado; 0 e todos
+ * @var array  $u             o usuario
+ * @var array  $painel        de vendas_painel()
+ * @var array  $vendidos      produtos de hoje, do que mais faturou para o menos
+ * @var array  $pdvs          os PDVs com venda, para o filtro
+ * @var int    $pdv_id        o PDV mostrado; 0 e todos
+ * @var ?array $sync          status e hora da ultima coleta de vendas
+ * @var array  $variacao      hoje|semana|mes => % contra o passado, ou null
+ * @var array  $sete_dias     de vendas_sete_dias()
+ * @var int    $estoque_baixo itens no minimo ou abaixo, com venda na semana
  */
 $h = $painel['hoje'];
 $m = $painel['mes'];
 $s = $painel['semana'];
 
-/** "no Domingo" e "na Segunda": o artigo segue o genero do dia. */
-$artigos = ['no', 'na', 'na', 'na', 'na', 'na', 'no'];
+$hora     = (int) date('G');
+$saudacao = $hora < 5 || $hora >= 18 ? 'Boa noite' : ($hora < 12 ? 'Bom dia' : 'Boa tarde');
+$primeiro = explode(' ', trim((string) $u['nome']))[0];
 
-/**
- * Uma lista de produtos vendidos, ou o aviso de que nao houve nenhum.
- *
- * Cada produto abre e mostra em quais mercadinhos saiu naquele dia (ou na
- * semana, ou no mes) — o miolo vem de /vendas/produto ao abrir, com o mesmo
- * periodo e o mesmo PDV da lista, e a ficha do produto fica la dentro.
- */
-$lista_vendidos = static function (array $produtos, string $vazio, string $de, string $ate) use ($pdv_id): string {
-    if (!$produtos) {
-        return '<p class="vazio">' . e($vazio) . '</p>';
-    }
+// O estado da coleta mora na linha da data, nunca por cima do conteudo.
+$ultimo   = sync_ultimo();
+$situacao = sync_ultimo_texto($ultimo) ?? 'ainda não sincronizado';
+$atrasado = $ultimo !== null && time() - strtotime($ultimo) > 3600;
+if (($sync['status'] ?? '') === 'erro') {
+    $situacao = 'falha ao sincronizar, ' . $situacao;
+    $atrasado = true;
+} elseif ($atrasado) {
+    $situacao .= ', puxe para sincronizar';
+}
 
-    $html = '<ul class="lista">';
-    foreach (array_values($produtos) as $n_prod => $p) {
-        $qtd = num_br($p['quantidade']);
-        // Unitario e conta, nao coluna: o item grava o total da linha.
-        $unitario = $qtd > 0 ? (float) $p['total'] / $qtd : null;
-
-        // Custo e contribuicao vem prontos da rota, com a mesma conta da
-        // aba de vendas. Produto sem custo conhecido volta null, e a segunda
-        // linha simplesmente nao aparece: melhor faltar do que inventar.
-        $sobra = $p['contribuicao'] ?? null;
-
-        $linha = '<div class="linha-topo">'
-               . '<span class="forte">' . e($p['descricao']) . '</span>'
-               . '<span class="valor">' . moeda($p['total']) . '</span>'
-               . '</div><div class="linha-baixo">'
-               . '<span>' . e(qtd_fmt($p['quantidade'])) . ' un'
-               . ($unitario !== null ? ' · ' . moeda($unitario) . ' cada' : '') . '</span>'
-               . ($sobra !== null
-                    ? '<span class="' . ($sobra >= 0 ? 'lucro-bom' : 'lucro-ruim') . '">'
-                      . ($sobra >= 0 ? '+' : '−') . moeda(abs($sobra))
-                      . (isset($p['fator']) && $p['fator'] !== null
-                            ? ' · ' . number_format((float) $p['fator'], 2, ',', '.') . 'x'
-                            : '')
-                      . '</span>'
-                    : '')
-               . '</div>';
-
-        if (($p['custo'] ?? null) !== null) {
-            $linha .= '<div class="linha-baixo">'
-                    . '<span class="ajuda">custo ' . moeda($p['custo'])
-                    . (empty($p['com_nota']) ? ' <span class="estimado">estimado</span>' : '')
-                    . '</span>'
-                    . '</div>';
-        }
-
-        $detalhe = '/vendas/produto?' . http_build_query([
-            'grupo' => (string) $p['grupo'], 'de' => $de, 'ate' => $ate, 'pdv_id' => $pdv_id ?: null,
-        ]);
-        $html .= '<li' . ($n_prod >= LISTA_A_VISTA ? ' class="extra"' : '') . '><details class="compra" data-detalhe="' . e($detalhe) . '">'
-               . '<summary>' . $linha . '</summary>'
-               . '<div data-detalhe-corpo><p class="ajuda">Carregando…</p></div>'
-               . '</details></li>';
-    }
-    return $html . '</ul>';
-};
+$periodos = [
+    'hoje'   => ['Hoje',   'Vendido hoje',      $h['total'], 'vs. ontem no mesmo horário', '/transacoes'],
+    'semana' => ['Semana', 'Vendido na semana', $s['total'], 'vs. semana passada até este horário',
+                 '/vendas?' . http_build_query(['de' => $s['de'], 'ate' => $h['data'], 'pdv_id' => $pdv_id ?: null])],
+    'mes'    => ['Mês',    'Vendido no mês',    $m['total'], 'vs. mês passado até este dia',
+                 '/dashboard?' . http_build_query(['periodo' => 'mes', 'pdv_id' => $pdv_id ?: null])],
+];
 ?>
-<h1 class="titulo-painel titulo-icone"><?= icone('inicio') ?>Início</h1>
-<p class="inicio-sub">Gestão do seu negócio</p>
+<div class="gs" data-gestao>
+<div class="gs-ola">
+    <h1><?= e($saudacao . ', ' . $primeiro) ?></h1>
+    <p><?= e(dia_semana_longo($h['data']) . ', ' . dia_mes_extenso($h['data'])) ?> ·
+        <?php // O indicador do puxar-atualizar.js, aqui dentro da linha em vez do balao do layout. ?>
+        <span id="puxar" class="<?= $atrasado ? 'gs-atrasado' : '' ?>" aria-live="polite" data-repouso="<?= e($situacao) ?>"><?= icone('sync') ?><span><?= e($situacao) ?></span></span>
+    </p>
+</div>
 
 <?php // O mesmo aviso do topo da Loja: sem conta TouchPay, a capa fica zerada. ?>
 <?= conta_aviso_loja() ?>
@@ -106,139 +59,124 @@ $lista_vendidos = static function (array $produtos, string $vazio, string $de, s
 <?php
 $opcoes_pdv = ['0' => 'Todos os pontos de venda'];
 foreach ($pdvs as $p) {
-    $opcoes_pdv[(string) (int) $p['id']] = (string) $p['nome'];
+    $opcoes_pdv[(string) (int) $p['id']] = nome_exibir((string) $p['nome']);
 }
 ?>
-<div class="cartao filtros-cartao">
-    <form method="get" action="/">
-        <div class="vf-linha">
-            <?= campo_escolha('pdv', 'pdv_id', $opcoes_pdv, (string) $pdv_id, 'Ponto de venda') ?>
-        </div>
-    </form>
-</div>
+<form method="get" action="/" class="gs-pdv" data-trocar-pdv>
+    <?= campo_escolha('loja', 'pdv_id', $opcoes_pdv, (string) $pdv_id, 'Ponto de venda') ?>
+</form>
 <?php endif; ?>
 
-<section class="painel" data-painel>
-    <div class="segmento" role="tablist" aria-label="Período" style="--itens:3">
-        <span class="segmento-pilula" aria-hidden="true"></span>
-        <button type="button" class="segmento-aba ativo" role="tab" id="aba-atual"
-                aria-selected="true" aria-controls="painel-atual" data-aba="atual">Atual</button>
-        <button type="button" class="segmento-aba" role="tab" id="aba-semana"
-                aria-selected="false" aria-controls="painel-semana" data-aba="semana">Semana</button>
-        <button type="button" class="segmento-aba" role="tab" id="aba-mes"
-                aria-selected="false" aria-controls="painel-mes" data-aba="mes">Mês</button>
+<div class="gs-resumo">
+<section class="gs-venda" aria-label="Vendas">
+    <div class="gs-abas" role="group" aria-label="Período">
+        <?php foreach ($periodos as $chave => $p): ?>
+            <button type="button" data-aba="<?= $chave ?>" aria-pressed="<?= $chave === 'hoje' ? 'true' : 'false' ?>"><?= $p[0] ?></button>
+        <?php endforeach; ?>
     </div>
-
-    <div class="painel-corpo" id="painel-atual" role="tabpanel" aria-labelledby="aba-atual" data-corpo="atual">
-        <p class="painel-rotulo">Hoje</p>
-        <p class="painel-valor"><?= moeda($h['total']) ?></p>
-
-        <div class="painel-divisor">
-            <span aria-hidden="true"></span>
-            <a href="/transacoes">Ver detalhes</a>
+    <?php foreach ($periodos as $chave => [, $rotulo, $total, $contra, $link]): $v = $variacao[$chave]; ?>
+        <div data-corpo="<?= $chave ?>" <?= $chave === 'hoje' ? '' : 'hidden' ?>>
+            <p class="gs-rotulo"><?= $rotulo ?></p>
+            <p class="gs-valor"><span class="gs-dado"><?= moeda($total) ?></span></p>
+            <?php if ($v !== null): ?>
+                <p class="gs-contra <?= $v > 0 ? 'gs-alta' : ($v < 0 ? 'gs-queda' : '') ?>"><span class="gs-dado"><?php if ($v !== 0): ?><span aria-hidden="true"><?= $v > 0 ? '▲' : '▼' ?></span><span class="gs-so-leitor"><?= $v > 0 ? 'Alta de' : 'Queda de' ?></span> <?php endif; ?><b><?= number_format(abs($v), 0, ',', '.') ?>%</b> <?= $contra ?></span></p>
+            <?php endif; ?>
+            <a class="gs-detalhes" href="<?= e($link) ?>">Ver detalhes<?= icone('seta-dir') ?></a>
         </div>
+    <?php endforeach; ?>
+</section>
 
-        <div class="painel-kpis">
-            <div>
-                <span>Total do mês</span>
-                <strong><?= moeda($m['total']) ?></strong>
-            </div>
-            <div>
-                <span>Ticket médio</span>
-                <strong><?= moeda($m['ticket']) ?></strong>
-            </div>
-            <div>
-                <span>Transações</span>
-                <strong><?= (int) $m['vendas'] ?></strong>
-            </div>
-        </div>
+<div class="gs-metricas">
+    <?php
+    // O valor grande sai curto no celular; tocar mostra inteiro.
+    $dinheiro = static function (string $rotulo, float $valor): string {
+        if ($valor < 1000) {
+            return '<div class="gs-metrica"><span>' . $rotulo . '</span><strong class="gs-dado">' . moeda($valor) . '</strong><small>no mês</small></div>';
+        }
+        return '<button type="button" class="gs-metrica" data-inteiro aria-label="' . e($rotulo . ' no mês: ' . moeda($valor)) . '"><span>' . $rotulo . '</span>'
+             . '<strong class="gs-dado"><span class="gs-curto">' . moeda_compacta($valor) . '</span><span class="gs-cheio">' . moeda($valor) . '</span></strong><small>no mês</small></button>';
+    };
+    ?>
+    <?= $dinheiro('Total do mês', (float) $m['total']) ?>
+    <?= $dinheiro('Ticket médio', (float) $m['ticket']) ?>
+    <div class="gs-metrica"><span>Transações</span><strong class="gs-dado"><?= number_format((int) $m['vendas'], 0, ',', '.') ?></strong><small>no mês</small></div>
+</div>
+</div>
+
+<?php if ($estoque_baixo > 0): ?>
+<a class="gs-alerta" href="/loja?<?= e(http_build_query(['estoque' => 'baixo', 'pdv' => $pdv_id ?: null])) ?>">
+    <?= icone('alerta') ?>
+    <span><b class="gs-dado"><?= $estoque_baixo ?></b> <?= $estoque_baixo === 1 ? 'produto que vendeu nos últimos 7 dias está' : 'produtos que venderam nos últimos 7 dias estão' ?> com estoque baixo.</span>
+    <b>Ver</b>
+</a>
+<?php endif; ?>
+
+<div class="gs-colunas">
+<section class="cartao gs-semana">
+    <?php $ultima = end($sete_dias); ?>
+    <div class="gs-cabeca">
+        <h2>Vendas da semana</h2>
+        <p data-dia-escolhido aria-live="polite"><span>Hoje</span> <b class="gs-dado"><?= moeda($ultima['valor']) ?></b></p>
     </div>
-
-    <div class="painel-corpo" id="painel-semana" role="tabpanel" aria-labelledby="aba-semana"
-         data-corpo="semana" hidden>
-        <p class="painel-rotulo" data-rotulo
-           data-padrao="Vendas desta semana">Vendas desta semana</p>
-        <p class="painel-valor" data-valor
-           data-padrao="<?= e(moeda($s['total'])) ?>"><?= moeda($s['total']) ?></p>
-
-        <div class="painel-grafico">
-            <div class="painel-barras" data-barras>
-                <?php foreach ($s['barras'] as $i => $b): ?>
-                    <?php
-                    $classe = 'painel-coluna'
-                            . ($b['hoje'] ? ' hoje' : '')
-                            . ($b['futuro'] ? ' futuro' : '');
-                    $rotulo = dia_semana_longo($b['data']) . ', ' . date('d/m', strtotime($b['data']));
-                    ?>
-                    <button type="button" class="<?= $classe ?>" aria-pressed="false"
-                            data-data="<?= e($b['data']) ?>"
-                            data-dia="<?= e($rotulo) ?>" data-moeda="<?= e(moeda($b['valor'])) ?>"
-                            title="<?= e($rotulo . ': ' . ($b['valor'] > 0 ? moeda($b['valor']) : 'sem venda')) ?>">
-                        <span class="painel-barra"
-                              style="height:<?= number_format($b['altura'], 1, '.', '') ?>%"></span>
-                        <span class="painel-dia"><?= e($b['dia']) ?></span>
-                    </button>
-                <?php endforeach; ?>
-            </div>
-        </div>
-    </div>
-
-    <div class="painel-corpo" id="painel-mes" role="tabpanel" aria-labelledby="aba-mes"
-         data-corpo="mes" hidden>
-        <p class="painel-rotulo" data-rotulo
-           data-padrao="Vendas deste mês">Vendas deste mês</p>
-        <p class="painel-valor" data-valor
-           data-padrao="<?= e(moeda($m['total'])) ?>"><?= moeda($m['total']) ?></p>
-
-        <?php
-        // Mesmo grafico do dashboard, vestido de painel. Vazio com menos de
-        // dois dias: no dia 1 do mes uma barra sozinha nao e um grafico.
-        $grafico_mes = grafico_html_barras_dia($m['barras'], $m['de'], $m['ate'], true);
-        ?>
-        <?php if ($grafico_mes !== ''): ?>
-            <div class="painel-grafico painel-mes"><?= $grafico_mes ?></div>
-        <?php else: ?>
-            <p class="painel-rodape"><?= (int) $m['vendas'] ?> transações neste mês.</p>
-        <?php endif; ?>
+    <div class="gs-barras">
+        <?php foreach ($sete_dias as $b): ?>
+            <?php
+            $e_hoje = $b['data'] === $h['data'];
+            $dia    = $e_hoje ? 'Hoje' : dia_semana_longo($b['data']) . ', ' . date('d/m', strtotime($b['data']));
+            ?>
+            <button type="button" class="<?= $e_hoje ? 'gs-hoje' : '' ?>" aria-pressed="<?= $e_hoje ? 'true' : 'false' ?>"
+                    data-dia="<?= e($dia) ?>" data-moeda="<?= e(moeda($b['valor'])) ?>" aria-label="<?= e($dia . ': ' . moeda($b['valor'])) ?>">
+                <span class="gs-trilho"><span style="height:<?= number_format($b['altura'], 1, '.', '') ?>%"></span></span>
+                <span class="gs-dia"><?= e(mb_substr(dia_semana_longo($b['data']), 0, 3)) ?></span>
+            </button>
+        <?php endforeach; ?>
     </div>
 </section>
 
-<?php // Um bloco por dia que o grafico deixa escolher (a semana pode comecar no
-      // mes passado, e o mes tem dias fora desta semana), mais a semana e o mes
-      // inteiros. Um visivel por vez: quem troca e o inicio.js, junto com a aba
-      // e com a barra escolhida no grafico.
-$dias = array_unique(array_merge(array_column($s['barras'], 'data'), array_column($m['barras'], 'data')));
-sort($dias);
-?>
-<div data-vendidos data-hoje="<?= e($h['data']) ?>">
-    <?php foreach ($dias as $dia): ?>
-        <?php
-        $e_hoje = $dia === $h['data'];
-        $titulo = $e_hoje
-            ? 'Vendidos hoje'
-            : 'Vendidos ' . $artigos[(int) date('w', strtotime($dia))] . ' ' . dia_semana_longo($dia)
-              . ', ' . date('d/m', strtotime($dia));
-        $vazio = $e_hoje ? 'Nenhum produto vendido hoje ainda.' : 'Nenhum produto vendido nesse dia.';
-        ?>
-        <?php $lista = $vendidos[$dia] ?? []; ?>
-        <section class="cartao recolhivel" data-lista="<?= e($dia) ?>" <?= $e_hoje ? '' : 'hidden' ?>>
-            <?= cartao_cabeca('carrinho', $titulo, count($lista) . ' produto(s)', '', true) ?>
-            <?= $lista_vendidos($lista, $vazio, $dia, $dia) ?>
-            <?= count($lista) > LISTA_A_VISTA ? ver_mais_baixo('Ver todos (' . count($lista) . ')') : '' ?>
-        </section>
-    <?php endforeach; ?>
-
-    <?php $lista = $vendidos['semana'] ?? []; ?>
-    <section class="cartao recolhivel" data-lista="semana" hidden>
-        <?= cartao_cabeca('carrinho', 'Vendidos na semana', count($lista) . ' produto(s)', '', true) ?>
-        <?= $lista_vendidos($lista, 'Nenhum produto vendido nesta semana.', $s['de'], $s['ate']) ?>
-        <?= count($lista) > LISTA_A_VISTA ? ver_mais_baixo('Ver todos (' . count($lista) . ')') : '' ?>
-    </section>
-
-    <?php $lista = $vendidos['mes'] ?? []; ?>
-    <section class="cartao recolhivel" data-lista="mes" hidden>
-        <?= cartao_cabeca('carrinho', 'Vendidos no mês', count($lista) . ' produto(s)', '', true) ?>
-        <?= $lista_vendidos($lista, 'Nenhum produto vendido neste mês.', $m['de'], $m['ate']) ?>
-        <?= count($lista) > LISTA_A_VISTA ? ver_mais_baixo('Ver todos (' . count($lista) . ')') : '' ?>
-    </section>
+<section class="cartao recolhivel gs-vendidos">
+    <?php $n = count($vendidos); ?>
+    <h2>Mais vendidos hoje</h2>
+    <?php if (!$vendidos): ?>
+        <p class="gs-vazio"><?= icone('carrinho') ?><b>Nenhuma venda hoje ainda</b>
+            <span>Assim que sair a primeira, ela aparece aqui.</span></p>
+    <?php else: ?>
+    <p class="gs-sub"><?= $n === 1 ? '1 produto' : $n . ' produtos · ordenado por valor' ?></p>
+    <ul>
+        <?php foreach ($vendidos as $i => $p): ?>
+            <?php
+            $qtd   = num_br($p['quantidade']);
+            $total = round((float) $p['total'], 2);
+            // Produto sem custo conhecido volta null: melhor faltar do que inventar.
+            $ganho = $p['contribuicao'] !== null ? round((float) $p['contribuicao'], 2) : null;
+            // Cada produto abre e mostra em quais PDVs saiu (produto-vendido.js).
+            $detalhe = '/vendas/produto?' . http_build_query([
+                'grupo' => (string) $p['grupo'], 'de' => $h['data'], 'ate' => $h['data'], 'pdv_id' => $pdv_id ?: null,
+            ]);
+            ?>
+            <li<?= $i >= LISTA_A_VISTA ? ' class="extra"' : '' ?>><details data-detalhe="<?= e($detalhe) ?>">
+                <summary>
+                    <span class="gs-nome"><?= e(nome_exibir((string) $p['descricao'])) ?></span>
+                    <b class="gs-total gs-dado"><?= moeda($total) ?></b>
+                    <span class="gs-qtd"><?= e(qtd_fmt($qtd)) ?> un<?= $qtd > 0 ? ' · ' . moeda($total / $qtd) . ' cada' : '' ?></span>
+                    <?php if ($ganho !== null): ?>
+                        <span class="gs-ganho gs-dado <?= $ganho < 0 ? 'gs-perda' : '' ?>"><span class="gs-so-leitor">Ganho </span><?= ($ganho < 0 ? '−' : '+') . moeda(abs($ganho)) ?></span>
+                    <?php endif; ?>
+                </summary>
+                <?php if ($ganho !== null): $custo = round((float) $p['custo'], 2); ?>
+                    <?php // As taxas saem pela diferenca dos valores ja arredondados: a conta fecha no centavo. ?>
+                    <dl class="gs-conta">
+                        <div><dt>Vendido</dt><dd><?= moeda($total) ?></dd></div>
+                        <div><dt>Custo da mercadoria<?= $qtd > 0 && $qtd != 1 ? ' (' . moeda($custo / $qtd) . ' cada)' : '' ?><?= empty($p['com_nota']) ? ', estimado' : '' ?></dt><dd>−<?= moeda($custo) ?></dd></div>
+                        <div><dt>Taxas e impostos</dt><dd>−<?= moeda($total - $custo - $ganho) ?></dd></div>
+                        <div><dt>Ganho</dt><dd><?= ($ganho < 0 ? '−' : '') . moeda(abs($ganho)) ?></dd></div>
+                    </dl>
+                <?php endif; ?>
+                <div data-detalhe-corpo><p class="ajuda">Carregando…</p></div>
+            </details></li>
+        <?php endforeach; ?>
+    </ul>
+    <?= $n > LISTA_A_VISTA ? ver_mais_baixo('Ver todos os ' . $n . ' produtos') : '' ?>
+    <?php endif; ?>
+</section>
+</div>
 </div>

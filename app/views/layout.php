@@ -8,7 +8,8 @@ $flashes = flash_pegar();
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <?php $vitrine = str_starts_with($rota, '/empresa'); // quem compra: tema claro proprio ?>
-<meta name="theme-color" content="<?= $vitrine ? '#fff8f0' : '#071c3d' ?>">
+<?php $gestao = $usuario && $rota === '/'; // a Inicio usa o mesmo tema claro ?>
+<meta name="theme-color" content="<?= $vitrine || $gestao ? '#fff8f0' : '#071c3d' ?>">
 <title><?= e($titulo) ?> · Alpha Market</title>
 <?php // O puxar-para-atualizar pede a sincronizacao por POST, e toda rota que
       // grava exige o token. So sai para quem esta logado. ?>
@@ -22,14 +23,26 @@ $flashes = flash_pegar();
 <link rel="apple-touch-icon" href="/assets/icone-apple.png">
 <meta name="apple-mobile-web-app-title" content="Alpha Market">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="<?= $vitrine ? 'default' : 'black-translucent' ?>">
+<meta name="apple-mobile-web-app-status-bar-style" content="<?= $vitrine || $gestao ? 'default' : 'black-translucent' ?>">
 <link rel="stylesheet" href="/assets/app.css?v=85">
-<?php if ($vitrine): ?><link rel="stylesheet" href="/assets/vitrine.css?v=2">
+<?php if ($vitrine || $gestao): ?><link rel="stylesheet" href="/assets/vitrine.css?v=2">
+<?php endif; ?>
+<?php if ($gestao): ?><link rel="stylesheet" href="/assets/gestao.css?v=1">
 <?php endif; ?>
 </head>
-<body<?= $vitrine ? ' class="vitrine"' : '' ?>>
+<body<?= $gestao ? ' class="vitrine gestao"' : ($vitrine ? ' class="vitrine"' : '') ?>>
 
-<?php if ($usuario): ?>
+<?php if ($gestao): ?>
+<header class="topo">
+    <a class="vt-marca" href="/"><img src="/assets/logo/simplificado.png" alt="" width="34" height="28"><span>Alpha <b>Market</b></span></a>
+    <button type="button" id="gs-avatar" aria-label="Menu de <?= e($usuario['nome']) ?>" aria-expanded="false" aria-controls="gs-menu"><?= e(mb_strtoupper(mb_substr(trim((string) $usuario['nome']), 0, 1))) ?></button>
+    <div id="gs-menu" hidden>
+        <p><?= e($usuario['nome']) ?></p>
+        <a href="/config">Configurações</a>
+        <a href="/logout">Sair</a>
+    </div>
+</header>
+<?php elseif ($usuario): ?>
 <header class="topo">
     <a class="marca" href="/"><img src="/assets/logo/simplificado.png" alt="" width="28" height="22">Alpha Market</a>
     <div class="topo-dir">
@@ -106,7 +119,8 @@ $flashes = flash_pegar();
 <?php endif; ?>
 
 <?php // Na lojinha, quem compra nao tem login: o puxao so recarrega (estoque e conta). ?>
-<?php if ($usuario || in_array($rota, ['/empresa', '/empresa/conta'], true)): ?>
+<?php // A Inicio desenha o proprio #puxar, na linha da data. ?>
+<?php if (!$gestao && ($usuario || in_array($rota, ['/empresa', '/empresa/conta'], true))): ?>
 <!-- puxar para baixo (puxar-atualizar.js) -->
 <?php $su = $usuario ? sync_ultimo_texto(sync_ultimo()) : ''; ?>
 <div id="puxar" aria-live="polite">
@@ -125,9 +139,9 @@ $flashes = flash_pegar();
 <script src="/assets/produto-vendido.js?v=1" defer></script>
 <script src="/assets/ver-mais.js?v=2" defer></script>
 <script src="/assets/filtro-direto.js?v=1" defer></script>
-<?php // inicio.js so faz algo onde existe o cartao de vendas; nas outras telas sai fora. ?>
-<script src="/assets/inicio.js?v=4" defer></script>
-<script src="/assets/puxar-atualizar.js?v=7" defer></script>
+<?php // inicio.js so faz algo na tela Inicio; nas outras sai fora. ?>
+<script src="/assets/inicio.js?v=5" defer></script>
+<script src="/assets/puxar-atualizar.js?v=8" defer></script>
 <script>
 // O trilho de abas rola para o lado quando nao cabe; a aba ativa tem de
 // aparecer sem a pessoa ir procurar. Mexe so no trilho, nunca na pagina.

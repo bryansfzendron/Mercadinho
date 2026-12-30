@@ -137,5 +137,17 @@ checar('meia-noite nao vira vazio', hora_fmt('2026-09-19 00:05:00'), '00:05');
 checar('sem data nao inventa hora', hora_fmt(null), '-');
 checar('lixo no lugar da data nao vira 01/01/1970', hora_fmt('nao e data'), '-');
 
+// ---- nome_exibir: caixa alta do TouchPay vira nome de gente ler ----
+checar('acento, ligacao e peso', nome_exibir('FILE DE PEITO DE FRANGO SADIA 1KG'), 'Filé de Peito de Frango Sadia 1kg');
+checar('acento que ja veio', nome_exibir('REFRIGERANTE LATA 350ML GUARANÁ ANTÁRCTICA'), 'Refrigerante Lata 350ml Guaraná Antárctica');
+checar('o que tem minuscula fica como veio', nome_exibir("Bolo de Pote Donna's Doceria 1 unidade"), "Bolo de Pote Donna's Doceria 1 unidade");
+checar('sigla, litro e decimal', nome_exibir('LEITE UHT ITALAC 1,5L  41,5G'), 'Leite UHT Italac 1,5L 41,5g');
+checar('abreviacao com barra', nome_exibir('SORVETE C/ AMORA'), 'Sorvete c/ Amora');
+checar('na ponta nao e ligacao', nome_exibir('VITAMINA A'), 'Vitamina A');
+checar('apostrofo e palavra com numero', nome_exibir("KIT TUC'S H2O"), "Kit Tuc's H2O");
+checar('LT e litro', nome_exibir('COCA COLA ZERO 2 LT'), 'Coca Cola Zero 2L');
+checar('PDV', nome_exibir('RESIDENCIAL ITALIA'), 'Residencial Italia');
+checar('dia e mes', dia_mes_extenso('2026-12-30'), '30 de dezembro');
+
 printf("\n%d passaram, %d falharam\n", $ok, $falhou);
 exit($falhou > 0 ? 1 : 0);

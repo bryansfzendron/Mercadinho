@@ -24,7 +24,7 @@ $curtos = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
     <ul class="itens-compra">
         <?php foreach ($d['pdvs'] as $p): ?>
             <li>
-                <span class="item-nome"><?= e($p['pdv']) ?></span>
+                <span class="item-nome"><?= e(nome_exibir((string) $p['pdv'])) ?></span>
                 <span class="item-valor"><?= e(qtd_fmt($p['quantidade'])) ?> un · <?= moeda($p['total']) ?></span>
             </li>
         <?php endforeach; ?>
@@ -37,7 +37,7 @@ $curtos = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
                 <li>
                     <span class="item-nome">
                         <?= e($curtos[(int) date('w', $ts)] . ', ' . date($formato, $ts)) ?>
-                        <?php if ($varios): ?><span class="item-qtd"><?= e($l['pdv']) ?></span><?php endif; ?>
+                        <?php if ($varios): ?><span class="item-qtd"><?= e(nome_exibir((string) $l['pdv'])) ?></span><?php endif; ?>
                     </span>
                     <span class="item-valor"><?= e(qtd_fmt($l['quantidade'])) ?> un · <?= moeda($l['total']) ?></span>
                 </li>
