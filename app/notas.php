@@ -501,12 +501,12 @@ function nota_item_editar(int $nota_id, int $item_id, int $usuario_id, array $in
         [$item_id, $nota_id, $usuario_id]
     );
     if (!$item) {
-        return ['ok' => false, 'msg' => 'Nao encontrei esse item.'];
+        return ['ok' => false, 'msg' => 'Não encontrei esse item.'];
     }
 
     $descricao = decodificar_html((string) ($in['descricao'] ?? ''));
     if ($descricao === '') {
-        return ['ok' => false, 'msg' => 'A descricao do item nao pode ficar vazia.'];
+        return ['ok' => false, 'msg' => 'A descrição do item não pode ficar vazia.'];
     }
     $descricao = mb_substr($descricao, 0, 255);
 
@@ -520,7 +520,7 @@ function nota_item_editar(int $nota_id, int $item_id, int $usuario_id, array $in
     }
     $desconto = num_br($in['desconto'] ?? 0);
     if ($desconto > $bruto) {
-        return ['ok' => false, 'msg' => 'O desconto nao pode passar do total do item.'];
+        return ['ok' => false, 'msg' => 'O desconto não pode passar do total do item.'];
     }
 
     // Campo em branco nao desfaz vinculo nenhum: so quem digita um codigo troca
@@ -528,7 +528,7 @@ function nota_item_editar(int $nota_id, int $item_id, int $usuario_id, array $in
     $ean_digitado = trim((string) ($in['ean'] ?? ''));
     $ean = ean_normalizado($ean_digitado);
     if ($ean_digitado !== '' && $ean === null) {
-        return ['ok' => false, 'msg' => 'Codigo de barras invalido: use 8, 12, 13 ou 14 digitos.'];
+        return ['ok' => false, 'msg' => 'Código de barras inválido: use 8, 12, 13 ou 14 números.'];
     }
 
     // Caixa aberta: quantas unidades vem em cada uma. Vazio (ou zero) fecha a
@@ -544,7 +544,7 @@ function nota_item_editar(int $nota_id, int $item_id, int $usuario_id, array $in
     $ean_un_digitado = trim((string) ($in['ean_unidade'] ?? ''));
     $ean_un = ean_normalizado($ean_un_digitado);
     if ($aberta && $ean_un_digitado !== '' && $ean_un === null) {
-        return ['ok' => false, 'msg' => 'Codigo de barras da unidade invalido: use 8, 12, 13 ou 14 digitos.'];
+        return ['ok' => false, 'msg' => 'Código de barras da unidade inválido: use 8, 12, 13 ou 14 números.'];
     }
 
     $unidade  = mb_substr(trim((string) ($in['unidade'] ?? '')), 0, 10) ?: null;
@@ -649,7 +649,7 @@ function nota_item_editar(int $nota_id, int $item_id, int $usuario_id, array $in
              . ' a ' . moeda($v['valor_unitario_liquido']) . ' cada.';
     }
     if ($trocou) {
-        $msg .= ' Codigo de barras ' . $ean . ' vinculado.';
+        $msg .= ' Código de barras ' . $ean . ' vinculado.';
     }
     if ($trocou_un) {
         $msg .= ' Unidade ' . $ean_un . ' vinculada.';
@@ -677,7 +677,7 @@ function nota_item_excluir(int $nota_id, int $item_id, int $usuario_id): array
         [$item_id, $nota_id, $usuario_id]
     );
     if (!$item) {
-        return ['ok' => false, 'msg' => 'Nao encontrei esse item.'];
+        return ['ok' => false, 'msg' => 'Não encontrei esse item.'];
     }
 
     $pdo = db();
@@ -708,7 +708,7 @@ function nota_item_excluir(int $nota_id, int $item_id, int $usuario_id): array
     $restam = (int) qv('SELECT COUNT(*) FROM itens WHERE nota_id = ?', [$nota_id]);
     $msg = 'Item removido. ' . ($restam > 0
         ? 'Restam ' . $restam . ' na nota.'
-        : 'A nota ficou sem itens — se ela nao serve mais, remova a nota inteira.');
+        : 'A nota ficou sem itens — se ela não serve mais, remova a nota inteira.');
 
     return ['ok' => true, 'msg' => $msg];
 }

@@ -581,7 +581,8 @@ html:has(.mn-fixa) { scroll-padding: 5rem 0 calc(11rem + env(safe-area-inset-bot
 .bp-pdvs small { grid-column: 1 / -1; color: var(--suave); font-size: .82rem; }
 .bp-pdvs small.ct-vencido, .bp-pdvs small.ct-vencendo, .bp-pdvs small.ct-suspeita { color: #b42318; font-weight: 700; }
 .bp-acoes { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
-.mn .bp-acoes .botao, .mn .gs-vazio .bp-acoes .botao { display: inline-flex; align-items: center; justify-content: center; min-width: 0; flex: 1 1 9rem; margin: 0; padding: 0 .6rem; font-size: 1rem; }
+.mn .bp-acoes .botao, .mn .bp-acoes .botao:not(.botao-alt) { background: var(--laranja-escuro); }
+.mn .gs-vazio .bp-acoes .botao { display: inline-flex; align-items: center; justify-content: center; min-width: 0; flex: 1 1 9rem; margin: 0; padding: 0 .6rem; font-size: 1rem; }
 .gs-vazio .bp-acoes { align-self: stretch; padding: 0 1rem; }
 .mn .bp-acoes .vt-link { flex: 1 1 100%; }
 .bp-recentes button { display: flex; align-items: center; justify-content: space-between; gap: .8rem; width: 100%; min-height: 46px; padding: .3rem 0; border: 0; border-top: 1px solid var(--borda); background: none; color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
