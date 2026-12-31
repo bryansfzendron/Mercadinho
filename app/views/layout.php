@@ -30,7 +30,7 @@ $bipe_notas = $rota === '/bipar' && ($_GET['de'] ?? '') === 'notas'; // acende d
 <link rel="stylesheet" href="/assets/app.css?v=87">
 <?php if ($vitrine || $gestao): ?><link rel="stylesheet" href="/assets/vitrine.css?v=2">
 <?php endif; ?>
-<?php if ($gestao): ?><link rel="stylesheet" href="/assets/gestao.css?v=13">
+<?php if ($gestao): ?><link rel="stylesheet" href="/assets/gestao.css?v=14">
 <?php endif; ?>
 </head>
 <body<?= $gestao ? ' class="vitrine gestao"' : ($vitrine ? ' class="vitrine"' : '') ?>>

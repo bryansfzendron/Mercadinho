@@ -431,7 +431,8 @@ function rota_nota_item_editar(array $u, int $nota_id, int $item_id): void
     // mostra a quantidade e o unitario novos, e numa nota de 100 itens o
     // vizinho costuma ser o proximo a corrigir. Deu errado: volta ao topo,
     // que e onde o aviso aparece.
-    redirecionar('/notas/' . $nota_id . ($r['ok'] ? '#item-' . $item_id : ''));
+    redirecionar('/notas/' . $nota_id . (($_GET['de'] ?? '') === 'sem-planograma' ? '?de=sem-planograma' : '')
+        . ($r['ok'] ? '#item-' . $item_id : ''));
 }
 
 /**

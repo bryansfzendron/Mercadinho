@@ -1269,7 +1269,8 @@ function sem_planograma_listar(string $busca = ''): array
                 MAX(n.emissao)      AS ultima,
                 SUBSTRING_INDEX(GROUP_CONCAT(i.valor_unitario_liquido ORDER BY n.emissao DESC, i.id DESC), \',\', 1) AS custo,
                 SUBSTRING_INDEX(GROUP_CONCAT(i.quantidade ORDER BY n.emissao DESC, i.id DESC), \',\', 1) AS qtd,
-                SUBSTRING_INDEX(GROUP_CONCAT(n.id ORDER BY n.emissao DESC, i.id DESC), \',\', 1) AS nota_id
+                SUBSTRING_INDEX(GROUP_CONCAT(n.id ORDER BY n.emissao DESC, i.id DESC), \',\', 1) AS nota_id,
+                SUBSTRING_INDEX(GROUP_CONCAT(i.id ORDER BY n.emissao DESC, i.id DESC), \',\', 1) AS item_id
            FROM itens i
            JOIN notas n    ON n.id = i.nota_id
            JOIN produtos pr ON pr.id = i.produto_id
@@ -1553,6 +1554,7 @@ function sem_planograma_agrupar(array $grupos, array $loja, array $nomes, array 
                     'ultima'   => (string) $p['ultima'],
                     'dias'     => max(0, (int) floor((strtotime($hoje ?? date('Y-m-d')) - strtotime(substr((string) $p['ultima'], 0, 10))) / 86400)),
                     'nota_id'  => (int) $p['nota_id'],
+                    'item_id'  => (int) $p['item_id'],
                     'fornecedor' => (string) ($fornecedores[(int) $p['nota_id']] ?? ''),
                     // A mesma regra de sempre: igual ao outro mercado, senao custo x 2.
                     'preco'    => $ref ?? ($custo > 0 ? round($custo * 2, 2) : null),

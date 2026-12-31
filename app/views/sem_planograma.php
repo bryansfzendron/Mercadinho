@@ -86,6 +86,8 @@ $sem = array_filter($itens, static fn (array $p): bool => $p['ean'] === '');
 <ul class="pr-lista">
     <?php foreach ($grupo as $p):
         $uid = 'sp' . $p['id'];
+        // Cai no item da nota mais recente, com o editor aberto.
+        $na_nota = '/notas/' . $p['nota_id'] . '?de=sem-planograma&amp;abrir=1#item-' . $p['item_id'];
         $ctx = array_filter([$p['vezes'] . '× em nota', 'última em ' . data_fmt($p['ultima']) . ', ' . $p['qtd'] . ' un',
             $p['fornecedor'] !== '' ? nome_exibir($p['fornecedor']) : '', $p['categoria'] !== '' ? nome_exibir($p['categoria']) : '']);
         $fator = $p['custo'] > 0 && $p['preco'] !== null ? $p['preco'] / $p['custo'] : null; ?>
@@ -93,7 +95,7 @@ $sem = array_filter($itens, static fn (array $p): bool => $p['ean'] === '');
             data-custo="<?= number_format($p['custo'], 4, '.', '') ?>" data-qtd="<?= $p['qtd'] ?>" data-dias="<?= $p['dias'] ?>" data-alto="<?= SEM_PLANOGRAMA_PRECO_ALTO ?>">
             <?= produto_miniatura($p['nome'], $p['imagem']) ?>
             <div class="pr-titulo">
-                <h3 class="pr-nome" id="<?= $uid ?>n"><?= e($p['nome']) ?></h3>
+                <h3 class="pr-nome" id="<?= $uid ?>n"><a href="<?= $na_nota ?>"><?= e($p['nome']) ?></a></h3>
                 <span class="pr-compra"><?= $p['ean'] !== '' ? e($p['ean']) : 'sem código de barras' ?></span>
             </div>
             <p class="sp-custo"><small>CUSTO</small> <b><?= $p['custo'] > 0 ? moeda($p['custo']) : '—' ?></b></p>
@@ -101,7 +103,7 @@ $sem = array_filter($itens, static fn (array $p): bool => $p['ean'] === '');
                 <p class="gs-sub"><?= e(implode(' · ', $ctx)) ?></p>
                 <?php if (normalizar_texto($p['nome']) !== normalizar_texto($p['original'])): ?><p class="gs-sub">Na nota: <?= e($p['original']) ?></p><?php endif; ?>
                 <?php if ($p['vende_em']): ?><p class="gs-sub">Já vende em <?= e(implode(' · ', array_map(static fn (array $o): string => $o['pdv'] . ' (' . qtd_fmt($o['estoque']) . ' un)', $p['vende_em']))) ?></p><?php endif; ?>
-                <?php if ($p['parecido']): ?><p class="sp-alerta">Pode ser o mesmo que “<?= e($p['parecido']['nome']) ?>” (<?= e($p['parecido']['ean']) ?>), que a loja já vende. Se for, <a href="/notas/<?= $p['nota_id'] ?>">corrija o código na nota</a>.</p><?php endif; ?>
+                <?php if ($p['parecido']): ?><p class="sp-alerta">Pode ser o mesmo que “<?= e($p['parecido']['nome']) ?>” (<?= e($p['parecido']['ean']) ?>), que a loja já vende. Se for, <a href="<?= $na_nota ?>">corrija o código na nota</a>.</p><?php endif; ?>
 
                 <?php if ($filtro === 'ignorados'): ?>
                     <button type="button" class="botao botao-alt" data-voltar-fila>Voltar para a fila</button>
@@ -115,7 +117,7 @@ $sem = array_filter($itens, static fn (array $p): bool => $p['ean'] === '');
                     </div>
                     <p class="sp-msg" data-msg role="status"></p>
                     <div class="sp-saidas">
-                        <a class="vt-link" href="/notas/<?= $p['nota_id'] ?>">Já existe: corrigir na nota</a>
+                        <a class="vt-link" href="<?= $na_nota ?>">Já existe: corrigir na nota</a>
                         <button type="button" class="vt-link" data-ignorar>Não é de gôndola</button>
                     </div>
                 <?php else: ?>
@@ -134,7 +136,7 @@ $sem = array_filter($itens, static fn (array $p): bool => $p['ean'] === '');
                     <p class="sp-alerta" data-alerta hidden></p>
                     <button type="button" class="botao" data-incluir <?= $p['preco'] === null ? 'disabled' : '' ?>>Incluir no planograma</button>
                     <p class="sp-msg" data-msg role="status"></p>
-                    <div class="sp-saidas"><button type="button" class="vt-link" data-ignorar>Não é de gôndola</button></div>
+                    <div class="sp-saidas"><a class="vt-link" href="<?= $na_nota ?>">Conferir na nota</a><button type="button" class="vt-link" data-ignorar>Não é de gôndola</button></div>
                 <?php endif; ?>
             </div>
         </article></li>

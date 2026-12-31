@@ -75,13 +75,15 @@ $valor = static fn (float $bruto, float $desconto, float $liquido): string => '<
     . ($desconto > 0 ? '<small>Desconto −' . moeda($desconto) . '</small>' : '') . '</span>';
 
 /** O editor de uma linha: fechado, e so grava pelo botao de salvar. */
-$editor = static function (array $i) use ($nota, $qtd_campo, $como_nota): void {
+// Veio da fila do Sem planograma: o voltar e o salvar devolvem para la.
+$da_fila = ($_GET['de'] ?? '') === 'sem-planograma';
+$editor = static function (array $i) use ($nota, $qtd_campo, $como_nota, $da_fila): void {
     $iid = (int) $i['id'];
     $cx  = $como_nota($i);
 ?>
     <details class="item-editor">
         <summary>Editar item</summary>
-        <form method="post" action="/notas/<?= (int) $nota['id'] ?>/itens/<?= $iid ?>"
+        <form method="post" action="/notas/<?= (int) $nota['id'] ?>/itens/<?= $iid ?><?= $da_fila ? '?de=sem-planograma' : '' ?>"
               class="form-item" data-liquido-era="<?= e(number_format((float) $i['valor_total_liquido'], 2, '.', '')) ?>">
             <?= csrf_campo() ?>
 
@@ -166,7 +168,7 @@ $revisar = $nota['status'] === 'revisar';
 $lancada = preg_match('/^[a-z0-9]{1,40}$/', (string) ($_GET['lancada'] ?? '')) ? (string) $_GET['lancada'] : '';
 ?>
 <div class="pr pr-ficha">
-<a class="voltar" href="/notas" data-voltar>← Notas</a>
+<a class="voltar" href="<?= $da_fila ? '/sem-planograma' : '/notas' ?>" data-voltar>← <?= $da_fila ? 'Sem planograma' : 'Notas' ?></a>
 
 <?php if ($lancada !== ''): ?>
 <section class="cartao nt-pronta" role="status">
@@ -390,6 +392,9 @@ $lancada = preg_match('/^[a-z0-9]{1,40}$/', (string) ($_GET['lancada'] ?? '')) ?
     const doAlvo = location.hash.startsWith('#item-') && document.querySelector(location.hash);
     const grupo = doAlvo && doAlvo.closest('.nt-grupo');
     if (grupo) { grupo.open = true; doAlvo.scrollIntoView({ block: 'center' }); }
+    // Vindo do Sem planograma, quem chega quer conferir o codigo: ja abre o editor.
+    const abrir = doAlvo && new URLSearchParams(location.search).get('abrir') === '1';
+    if (abrir) { doAlvo.querySelector('.item-editor').open = true; doAlvo.scrollIntoView({ block: 'start' }); }
 
     const copiar = document.querySelector('[data-copiar]');
     if (copiar) copiar.addEventListener('click', async () => {
@@ -443,7 +448,7 @@ $lancada = preg_match('/^[a-z0-9]{1,40}$/', (string) ($_GET['lancada'] ?? '')) ?
         // Salvar um item volta para ca com #item-N. So nesse caso o filtro e
         // restaurado: quem corrige tres itens de uma busca nao redigita a cada
         // um. Visita nova comeca limpa, senao a nota abriria escondendo linhas.
-        if (location.hash.startsWith('#item-')) {
+        if (location.hash.startsWith('#item-') && !abrir) {
             let guardado = '';
             try { guardado = sessionStorage.getItem(GUARDA) || ''; } catch (e) { /* modo privado */ }
             if (guardado) {

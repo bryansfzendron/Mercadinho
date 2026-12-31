@@ -320,6 +320,7 @@ a.nt-item:hover .nt-nome { text-decoration: underline; }
 .nt-linhas summary { display: flex; align-items: center; min-height: 42px; padding: 0; color: var(--laranja-escuro); font-size: .86rem; font-weight: 700; list-style: none; cursor: pointer; }
 .nt-linhas summary::-webkit-details-marker { display: none; }
 .nt-linhas .item-editor, .nt-grupo { border: 0; }
+.nt-linhas li:target { scroll-margin-top: 5rem; outline: 2px solid var(--laranja-escuro); outline-offset: 3px; border-radius: 16px; }
 .nt-grupo li { padding-top: .6rem; border-top: 1px solid var(--borda); }
 .nt-linhas .form-item { padding: .3rem 0 .8rem; }
 .nt-liquido { margin: 0 0 .4rem; font-size: .95rem; }
@@ -737,6 +738,7 @@ html:has(.mn-fixa) { scroll-padding: 5rem 0 calc(11rem + env(safe-area-inset-bot
 .sp-card { grid-template-columns: 54px minmax(0, 1fr) auto; align-content: start; }
 .sp-card:hover { border-color: var(--borda); }
 .sp-card h3.pr-nome { margin: 0; font-size: 1rem; }
+.sp-card .pr-nome a { color: inherit; text-decoration: underline; text-decoration-color: #d9b894; text-underline-offset: 3px; }
 .sp-custo { margin: 0; text-align: right; white-space: nowrap; }
 .sp-custo small { display: block; color: var(--suave); font-size: .7rem; font-weight: 700; letter-spacing: .05em; }
 .sp-custo b { font-weight: 800; }

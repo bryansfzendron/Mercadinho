@@ -19,7 +19,7 @@ function checar(string $nome, $obtido, $esperado): void
     echo "FALHOU  $nome\n   esperado: " . var_export($esperado, true) . "\n   obtido:   " . var_export($obtido, true) . "\n";
 }
 $p = static fn (int $id, ?string $ean, string $nome, array $mais = []): array => $mais + ['id' => $id, 'ean' => $ean, 'descricao' => $nome,
-    'vezes' => 1, 'ultima' => '2026-12-18 10:00:00', 'custo' => '0.9900', 'qtd' => '12.0000', 'nota_id' => '7', 'ref_preco' => null, 'ref_pdv' => null];
+    'vezes' => 1, 'ultima' => '2026-12-18 10:00:00', 'custo' => '0.9900', 'qtd' => '12.0000', 'nota_id' => '7', 'item_id' => '70', 'ref_preco' => null, 'ref_pdv' => null];
 $g = static fn (int $id, string $nome, array $itens): array => ['pdv' => ['id' => $id, 'nome' => $nome], 'sincronizado' => true, 'total' => count($itens), 'itens' => $itens];
 $agua = $p(1, '789', 'AGUA S GAS', ['ref_preco' => 2.5, 'ref_pdv' => 'RESIDENCIAL ITALIA']);
 $copo = $p(2, null, 'COPAO (350ML)', ['ultima' => '2026-09-01 10:00:00', 'qtd' => '100']);
@@ -35,6 +35,7 @@ checar('nome, foto e categoria do cadastro da loja', [$f[1]['nome'], $f[1]['imag
 checar('sem a loja, o nome guardado do codigo', $f[3]['nome'], nome_exibir('Cappuccino 3 Corações'));
 checar('sugestao: igual ao outro mercado', [$f[1]['preco'], $f[1]['ref_pdv']], [2.5, 'Italia']);
 checar('sugestao: 2x o custo', [$f[3]['preco'], $f[3]['ref_pdv']], [35.8, null]);
+checar('leva ao item da ultima nota', [$f[1]['nota_id'], $f[1]['item_id']], [7, 70]);
 checar('idade da nota', [$f[1]['dias'], $f[2]['dias']], [12, 120]);
 checar('ordem: compra mais recente', array_column(sem_planograma_ordenar($f, 'recentes'), 'id'), [3, 1, 2]);
 checar('ordem: valor parado', array_column(sem_planograma_ordenar($f, 'valor'), 'id'), [2, 3, 1]);
